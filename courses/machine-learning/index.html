@@ -525,6 +525,7 @@
   .sidebar-settings > :not(summary) {margin:8px 0;}
   .lesson-list[hidden] {display:none;}
   .assessment-modes .seg-btn.available:not(.active) {background:var(--success-soft); color:var(--success); border-color:var(--success);}
+  .assessment-modes .seg-btn:disabled {background:var(--muted); color:var(--surface); border-color:var(--muted); cursor:default;}
   .exercise-heading {display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;}
   .exercise-source-list {display:grid; gap:8px;}
   .exercise-source {text-align:right; width:100%; white-space:normal; padding:10px 12px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); color:var(--text); cursor:pointer;}
@@ -920,7 +921,7 @@ function normalizeLessonTab(){
  const lesson=APP_DATA.lessons.find(l=>l.id===currentView);
  if(!lesson)return;
  if(currentTab==="exercises" && !lesson.uniExerciseLinks.some(g=>g.realExQuestions.length)) currentTab="study";
- if(currentTab==="questions" && !getAllLessonQuestions(lesson).length) currentTab="study";
+ if(currentTab==="questions" && !getAllLessonQuestions(lesson).length && !getPersonalLessonQuestions(lesson).length) currentTab="study";
 }
 
 const expandedMenus = new Set();
@@ -1020,12 +1021,24 @@ function openLesson(id, targetTab) {
 }
 function setLessonStatus(id, st) { state.status[id] = st; saveState(); renderSidebar(); renderMain(); }
 
+// Keep the existing bank and apply the slide review only to the chapter views.
+const unconfirmedLessonQuestions = {
+  1: new Set(["fa24mt1_q3", "sp22_q13", "sp23_q3"]),
+  5: new Set(["sp22_q12"]),
+  12: new Set(["fa24mt2_q14"])
+};
+
 function getAllLessonQuestions(lesson) {
-  const customQs = state.customQuestions[lesson.id] || [];
-  return [
-    ...lesson.questions.map(q => ({...q, _lessonId: lesson.id, _lessonTitle: lesson.title, _isCustom: false})),
-    ...customQs.map((q, i) => ({...q, id: q.id || ("C" + lesson.id + "_" + i), _lessonId: lesson.id, _lessonTitle: lesson.title, _isCustom: true, _cIdx: i}))
-  ];
+  return lesson.questions
+    .filter(q => !unconfirmedLessonQuestions[lesson.id]?.has(q.id))
+    .map(q => ({...q, _lessonId: lesson.id, _lessonTitle: lesson.title, _isCustom: false}));
+}
+
+function getPersonalLessonQuestions(lesson) {
+  return (state.customQuestions[lesson.id] || []).map((q, i) => ({
+    ...q, id: q.id || ("C" + lesson.id + "_" + i), _lessonId: lesson.id,
+    _lessonTitle: lesson.title, _isCustom: true, _cIdx: i
+  }));
 }
 
 /* ============================================================
@@ -1151,6 +1164,19 @@ function getQuestionLessonTitle(question) {
   return APP_DATA.lessons.find(lesson => lesson.id === number)?.title || "";
 }
 
+function getLessonQuestionOrigin(id) {
+  const exam = APP_DATA.officialExams.find(entry => entry.realExamQuestions.some(q => q.id === id));
+  if (exam) {
+    if (exam.id === "fa25_review") {
+      const term = id.startsWith("fa25_mt1_") ? "میان‌ترم اول پاییز ۲۰۲۵" : "میان‌ترم دوم پاییز ۲۰۲۵";
+      return "آزمون " + term + " — دانشگاه پنسیلوانیا";
+    }
+    return exam.title;
+  }
+  const assignment = APP_DATA.officialExercises.find(entry => entry.realExQuestions.some(q => q.id === id));
+  return assignment ? assignment.title : "";
+}
+
 function getQuestionReference(question) {
   const source = question.sourceMeta || "";
   if (question._isCustom) return source;
@@ -1161,13 +1187,8 @@ function getQuestionReference(question) {
 function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers) {
   const lessonTitle = getQuestionLessonTitle(q);
   const reference = getQuestionReference(q);
+  const origin = q._lessonId && !q._isCustom ? getLessonQuestionOrigin(q.id) : "";
   const numberLabel = q.examNumLabel?.replace(/^.* — (?=سؤال )/, "");
-  const pdfMode = openPdfBox[q.id] || null;
-  let activePdfUrl = null;
-  if (pdfMode === "exam") activePdfUrl = q.officialPdf || null;
-  else if (pdfMode === "sol") activePdfUrl = q.officialSolPdf || null;
-  else if (pdfMode === "local") activePdfUrl = localPdfOverrides[q.id] || null;
-
   const isSingleChoice = q.type === "mcq" || q.type === "tf";
   const isMulti = q.type === "multi";
   const isChoice = isSingleChoice || isMulti;
@@ -1221,6 +1242,7 @@ function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers) {
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12.2px; color:var(--muted);">
           <span class="tbl-type ${isChoice ? '' : 'desc'}">${numberLabel ? escHtml(numberLabel) : ('سؤال ' + toFaNum(idx + 1))} — ${typeLabel}${q.points ? ' (' + escHtml(q.points) + ')' : ''}</span>
           ${lessonTitle ? `<span class="badge b-study">${escHtml(lessonTitle.replace(/^درس (\d+)/, (_, n) => "درس " + toFaNum(n)))}</span>` : ''}
+          ${origin ? `<span>${escHtml(origin)}</span>` : ''}
           ${reference ? `<span>${escHtml(reference)}</span>` : ''}
         </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
@@ -1272,6 +1294,11 @@ function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers) {
           `}
 
           <div class="q-actions">
+            ${!lockAnswers ? `
+              <button class="btn btn-sm ${showFa ? 'btn-green' : 'btn-primary'}" aria-expanded="${showFa}" onclick="toggleRevealFa('${q.id}')">
+                جواب
+              </button>
+            ` : ''}
             <span style="font-size:11.8px; color:var(--muted);">
               ${isSingleChoice
                 ? (picked !== undefined ? 'گزینه ' + toFaNum(picked + 1) + ' انتخاب شد.' : 'یک گزینه انتخاب کنید.')
@@ -1279,11 +1306,6 @@ function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers) {
                     ? (multiPicked.length ? 'گزینه‌های انتخاب‌شده: ' + multiPicked.map(i => toFaNum(i + 1)).join('، ') : 'همه گزینه‌های صحیح را تیک بزنید.')
                     : 'پاسخ شما خودکار ذخیره می‌شود.')}
             </span>
-            ${!lockAnswers ? `
-              <button class="btn btn-sm ${showFa ? 'btn-green' : 'btn-primary'}" onclick="toggleRevealFa('${q.id}')">
-                ${showFa ? 'مخفی کردن جواب فارسی ▲' : 'نمایش جواب فارسی ▼'}
-              </button>
-            ` : ''}
           </div>
 
           ${showFa ? `
@@ -1309,7 +1331,7 @@ ${escHtml(q.modelAnswer)}
 
         <div class="q-box-en">
           <div class="box-tag" style="direction:rtl; font-family:var(--font);">
-            <span style="color:var(--text);">باکس انگلیسی و مرجع اصلی (سؤال + راه‌حل + PDF)</span>
+            <span style="color:var(--text);">باکس انگلیسی و مرجع اصلی (سؤال + راه‌حل)</span>
             <span class="ai-pill">English transcription — review pending</span>
           </div>
 
@@ -1326,23 +1348,12 @@ ${escHtml(q.modelAnswer)}
             </ol>
           ` : ''}
 
-          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; direction:rtl; font-family:var(--font); margin-top:8px;">
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; direction:ltr; font-family:var(--font); margin-top:8px;">
             ${!lockAnswers ? `
-              <button class="btn btn-sm ${showEn ? 'btn-green' : 'btn-primary'}" onclick="toggleRevealEn('${q.id}')">
-                ${showEn ? 'مخفی کردن راه‌حل انگلیسی ▲' : 'نمایش راه‌حل انگلیسی ▼'}
+              <button class="btn btn-sm ${showEn ? 'btn-green' : 'btn-primary'}" aria-expanded="${showEn}" onclick="toggleRevealEn('${q.id}')">
+                Solution
               </button>
             ` : ''}
-            ${q.officialPdf ? `
-              <button class="btn btn-sm ${pdfMode==='exam' ? 'btn-primary' : ''}" onclick="toggleInlinePdf('${q.id}', 'exam')">
-                ${pdfMode==='exam' ? 'بستن PDF امتحان' : 'باز کردن PDF امتحان همین‌جا'}
-              </button>
-            ` : ''}
-            ${q.officialSolPdf && q.officialSolPdf !== q.officialPdf ? `
-              <button class="btn btn-sm ${pdfMode==='sol' ? 'btn-green' : ''}" onclick="toggleInlinePdf('${q.id}', 'sol')">
-                ${pdfMode==='sol' ? 'بستن PDF پاسخ‌نامه' : 'باز کردن PDF پاسخ‌نامه'}
-              </button>
-            ` : ''}
-            <button class="btn btn-sm" onclick="pickLocalPdfForItem('${q.id}')">PDF محلی</button>
           </div>
 
           ${showEn ? `
@@ -1353,18 +1364,6 @@ ${escHtml(isChoice ? (q.enExplain || 'See Persian explanation.') : (q.enModelAns
             </div>
           ` : ''}
 
-          ${activePdfUrl ? `
-            <div class="inline-pdf-drawer">
-              <div class="inline-pdf-bar">
-                <span><strong>پیش‌نمایش فایل اصلی داخل کادر:</strong></span>
-                <div style="display:flex; gap:6px;">
-                  <a class="btn btn-sm btn-primary" href="${activePdfUrl}" target="_blank" rel="noopener">تمام‌صفحه ↗</a>
-                  <button class="btn btn-sm" onclick="toggleInlinePdf('${q.id}', null)">بستن ×</button>
-                </div>
-              </div>
-              <iframe src="${activePdfUrl}" title="Original Exam PDF"></iframe>
-            </div>
-          ` : ''}
         </div>
       </div>
     </div>
@@ -1568,9 +1567,14 @@ function bulkRevealOfficialExam(examId, lang, open) {
 
 function renderFullExamCenter() {
   const activeExam = getActiveOfficialExam();
-  const mode = examConfig.activeMode || "questions";
   const realQs = activeExam.realExamQuestions || [];
-  const solutionAvailable = activeExam.hasOfficialSolution || !!localOfficialExamPdfs[activeExam.id + ":solutions"];
+  const available = {
+    questions: !!resolveOfficialExamPdf(activeExam, "questions").url,
+    solutions: !!resolveOfficialExamPdf(activeExam, "solutions").url,
+    bilingual: realQs.length > 0
+  };
+  const mode = available[examConfig.activeMode] ? examConfig.activeMode
+    : Object.keys(available).find(key => available[key]) || "questions";
 
   let html = `
     <div id="examViewerAnchor" class="card" style="padding:13px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border:1.5px solid var(--purple);">
@@ -1580,14 +1584,22 @@ function renderFullExamCenter() {
           ${activeExam.hasOfficialSolution ? '<span class="orig-pill">سؤالات + پاسخ‌نامه رسمی موجود</span>' : '<span class="ai-pill">فقط صورت سؤالات رسمی منتشر شده</span>'}
         </div>
         <strong style="font-size:15px; color:var(--purple);">${activeExam.title}</strong>
+        <span class="nav-count">${toFaNum(realQs.length)} سؤال ثبت‌شده</span>
       </div>
       <div class="seg-group assessment-modes">
-        <button class="seg-btn available ${mode==='questions' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'questions', false)">۱. سؤالات اصلی (انگلیسی PDF)</button>
-        <button class="seg-btn ${solutionAvailable ? 'available' : ''} ${mode==='solutions' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'solutions', false)">۲. پاسخ‌نامه اصلی (PDF)</button>
-        <button class="seg-btn ${realQs.length ? 'available' : ''} ${mode==='bilingual' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'bilingual', false)">۳. نسخه دوزبانه </button>
+        ${[["questions", "۱. سؤالات اصلی (انگلیسی PDF)"], ["solutions", "۲. پاسخ‌نامه اصلی (PDF)"], ["bilingual", "۳. نسخه دوزبانه"]].map(([key, label]) =>
+          `<button class="seg-btn ${available[key] ? "available" : ""} ${available[key] && mode === key ? "active" : ""}" ${available[key] ? `onclick="selectOfficialExamMode('${activeExam.id}', '${key}', false)"` : "disabled"}>${label}</button>`
+        ).join("")}
       </div>
     </div>
   `;
+
+  if (!available.solutions) {
+    html += `<div class="stage-controls"><button class="btn btn-sm" style="align-self:flex-start;" onclick="pickLocalOfficialExamPdf('${activeExam.id}', 'solutions')">بارگذاری پاسخ‌نامهٔ محلی</button></div>`;
+  }
+  if (!available.questions && mode !== "questions") {
+    html += `<div class="stage-controls"><button class="btn btn-sm" style="align-self:flex-start;" onclick="pickLocalOfficialExamPdf('${activeExam.id}', 'questions')">بارگذاری صورت سؤال محلی</button></div>`;
+  }
 
   if (mode === "questions" || mode === "solutions") {
     const isSol = mode === "solutions";
@@ -1626,35 +1638,7 @@ function renderFullExamCenter() {
       </div>
     `;
   } else {
-    if (realQs.length > 0) {
-      html += `
-        <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div>
-            <h3 style="margin:0 0 4px; color:var(--purple); font-size:16.5px;">نسخه دوزبانه  — ${activeExam.title} (${toFaNum(realQs.length)} سؤال ثبت‌شده)</h3>
-            <div style="font-size:12.5px; color:var(--muted);">متن موجود؛ تطبیق کامل متن، شکل و پاسخ با PDF هنوز انجام نشده است.</div>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary" onclick="bulkRevealOfficialExam('${activeExam.id}', 'fa', true)">نمایش همه پاسخ‌های فارسی</button>
-            <button class="btn btn-sm btn-green" onclick="bulkRevealOfficialExam('${activeExam.id}', 'en', true)">نمایش همه راه‌حل‌های انگلیسی</button>
-            <button class="btn btn-sm" onclick="bulkRevealOfficialExam('${activeExam.id}', 'both', false)">مخفی کردن همه</button>
-          </div>
-        </div>
-        ${realQs.map((q, idx) => renderDualQuestionCard(q, idx, !!revealedFa[q.id], !!revealedEn[q.id], false, false)).join("")}
-      `;
-    } else {
-      html += `
-        <div class="card" style="padding:28px 22px; text-align:center;">
-          <h3 style="margin:0 0 10px; color:var(--purple); font-size:17.5px;">نسخه دوزبانه  «${activeExam.title}» هنوز استخراج نشده است</h3>
-          <p style="max-width:660px; margin:0 auto 14px; font-size:13.8px; color:var(--muted); line-height:1.95;">
-            هیچ سؤال ساختگی در این بخش قرار داده نشده است. پس از دانلود PDF سؤالات و پاسخ‌نامه و ارسال آن‌ها، تک‌تک سؤالات و تصاویر اصلی دقیقاً به ترتیب شماره فایل اینجا ثبت می‌شوند.
-          </p>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-            ${activeExam.questionPdf ? `<a class="btn btn-primary" href="${activeExam.questionPdf}" target="_blank" rel="noopener">دانلود مستقیم PDF سؤالات ↗</a>` : ''}
-            ${activeExam.solutionPdf ? `<a class="btn btn-green" href="${activeExam.solutionPdf}" target="_blank" rel="noopener">دانلود مستقیم PDF پاسخ‌نامه ↗</a>` : ''}
-          </div>
-        </div>
-      `;
-    }
+    html += realQs.map((q, idx) => renderDualQuestionCard(q, idx, !!revealedFa[q.id], !!revealedEn[q.id], false)).join("");
   }
 
   return html;
@@ -1803,7 +1787,7 @@ function renderLesson(lesson) {
       <div class="tabs">
         <button class="tab-btn ${currentTab==='study' ? 'active' : ''}" onclick="switchTab('study')">اسلاید، جزوه و پادکست</button>
         ${lesson.uniExerciseLinks.length ? `<button class="tab-btn ${currentTab==='exercises' ? 'active' : ''}" onclick="switchTab('exercises')">تمرین‌های این فصل (${toFaNum(lesson.uniExerciseLinks.reduce((n,g)=>n+g.realExQuestions.length,0))})</button>` : ""}
-        ${allQs.length ? `<button class="tab-btn ${currentTab==='questions' ? 'active' : ''}" onclick="switchTab('questions')">سؤالات این فصل (${toFaNum(allQs.length)})</button>` : ""}
+        ${(allQs.length || getPersonalLessonQuestions(lesson).length) ? `<button class="tab-btn ${currentTab==='questions' ? 'active' : ''}" onclick="switchTab('questions')">سؤالات این فصل (${toFaNum(allQs.length)})</button>` : ""}
         <button class="tab-btn ${currentTab==='notes' ? 'active' : ''}" onclick="switchTab('notes')">یادداشت‌های من (${toFaNum(lessonNotes.length)})</button>
       </div>
     </div>
@@ -1990,7 +1974,7 @@ function renderLesson(lesson) {
       </div>
     `;
   } else if (currentTab === "exercises") {
-    html += lesson.uniExerciseLinks.map(g=>renderExerciseQuestions(g,lesson.id)).join("");
+    html += lesson.uniExerciseLinks.map(g=>renderExerciseQuestions(g,lesson)).join("");
   } else if (currentTab === "questions") {
     const filteredQs = allQs.filter(q => questionTypeFilter === "all" || q.type === questionTypeFilter);
     const mcqTotal = allQs.filter(q => q.type === "mcq").length;
@@ -2003,12 +1987,6 @@ function renderLesson(lesson) {
             <button class="btn btn-sm ${questionTypeFilter==='all' ? 'btn-primary' : ''}" onclick="setQFilter('all')">همه سؤالات ثبت‌شده (${toFaNum(allQs.length)})</button>
             <button class="btn btn-sm ${questionTypeFilter==='mcq' ? 'btn-primary' : ''}" onclick="setQFilter('mcq')">چهارگزینه‌ای (${toFaNum(mcqTotal)})</button>
             <button class="btn btn-sm ${questionTypeFilter==='descriptive' ? 'btn-purple-soft' : ''}" onclick="setQFilter('descriptive')">تشریحی (${toFaNum(descTotal)})</button>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary" onclick="bulkLessonQs(${lesson.id}, 'fa', true)">نمایش پاسخ‌های فارسی</button>
-            <button class="btn btn-sm btn-green" onclick="bulkLessonQs(${lesson.id}, 'en', true)">نمایش راه‌حل‌های انگلیسی</button>
-            <button class="btn btn-sm" onclick="bulkLessonQs(${lesson.id}, 'both', false)">مخفی کردن همه</button>
-            <button class="btn btn-sm btn-danger" onclick="resetLessonTest(${lesson.id})">پاک کردن انتخاب‌ها</button>
           </div>
         </div>
         ${filteredQs.map((q, idx) => renderDualQuestionCard(q, idx, !!revealedFa[q.id], !!revealedEn[q.id], false, false)).join("")}
@@ -2048,7 +2026,9 @@ function renderLesson(lesson) {
           <textarea class="form-input" id="cqExp" rows="2" placeholder="پاسخ تشریحی فارسی..."></textarea>
           <textarea class="form-input" id="cqEnExp" rows="2" dir="ltr" placeholder="English solution / explanation (optional)..."></textarea>
           <button class="btn btn-primary" onclick="addCustomQ(${lesson.id})">ذخیره سؤال در بانک این درس</button>
-        </div></details>
+        </div>
+          ${getPersonalLessonQuestions(lesson).map((q, idx) => renderDualQuestionCard(q, idx, !!revealedFa[q.id], !!revealedEn[q.id], false)).join("")}
+        </details>
       </div>
     `;
   } else if (currentTab === "notes") {
@@ -2104,26 +2084,38 @@ function renderLesson(lesson) {
   return html;
 }
 
-function renderExerciseQuestions(group,lessonId){
- const qs=group.realExQuestions;
- if(!qs.length)return "";
- return `<div class="card exercise-heading"><div><h3 style="margin:0 0 4px;">${escHtml(group.title)} (${toFaNum(qs.length)} سؤال)</h3><div style="font-size:12px;color:var(--muted);">${lessonId?"فقط سؤال‌های مرتبط با فصل":"همه سؤال‌های ثبت‌شده این تکلیف"} · تطبیق علمی متن و پاسخ در جریان است.</div></div><div class="seg-group"><button class="btn btn-sm" onclick="revealExerciseGroup('${group.id}',${lessonId||0},'fa',true)">پاسخ‌های فارسی</button><button class="btn btn-sm" onclick="revealExerciseGroup('${group.id}',${lessonId||0},'en',true)">پاسخ‌های انگلیسی</button><button class="btn btn-sm" onclick="revealExerciseGroup('${group.id}',${lessonId||0},'both',false)">مخفی کردن پاسخ‌ها</button></div></div>${qs.map((q,i)=>renderDualQuestionCard(q,i,!!revealedFa[q.id],!!revealedEn[q.id],false,false)).join("")}`;
-}
-function revealExerciseGroup(id,lessonId,lang,open){
- const groups=lessonId?APP_DATA.lessons.find(l=>l.id===lessonId)?.uniExerciseLinks:APP_DATA.officialExercises;
- const group=(groups||[]).find(g=>g.id===id);
- if(!group)return;
- group.realExQuestions.forEach(q=>{if(lang==="fa"||lang==="both")revealedFa[q.id]=open;if(lang==="en"||lang==="both")revealedEn[q.id]=open;});
- renderMain();
+function renderExerciseQuestions(group, lesson) {
+  return group.realExQuestions.map((question, index) => {
+    const q = lesson ? {...question, _lessonId: lesson.id, _lessonTitle: lesson.title} : question;
+    return renderDualQuestionCard(q, index, !!revealedFa[q.id], !!revealedEn[q.id], false);
+  }).join("");
 }
 function renderAllExercisesCenter(){
  const group=APP_DATA.officialExercises.find(g=>g.id===activeExerciseId)||APP_DATA.officialExercises[0];
- const mode=officialExSubMode[group.id]||(group.realExQuestions.length?"bilingual":"q");
+ const available = {
+   q: !!resolveOfficialExAsset(group, "q").url,
+   sol: !!resolveOfficialExAsset(group, "sol").url,
+   bilingual: group.realExQuestions.length > 0
+ };
+ const preferred = officialExSubMode[group.id] || "bilingual";
+ const mode = available[preferred] ? preferred : Object.keys(available).find(key => available[key]) || "q";
  const links=APP_DATA.officialExercises.filter(g=>!g.realExQuestions.length);
  const supplementary = `${links.length?`<details style="margin-top:14px;" ${group.realExQuestions.length?"":"open"}><summary>منابع رسمی تکمیلی (بدون نسخه دوزبانه ثبت‌شده)</summary><div class="exercise-source-list" style="margin-top:10px;">${links.map(g=>`<button class="exercise-source ${g.id===group.id?"active":""}" onclick="openAllExercisesCenter('${g.id}')">${escHtml(g.title)}</button>`).join("")}</div></details>`:""}`;
- let html = "";
- html+=`<div class="card exercise-heading"><div><h3 style="margin:0;">${escHtml(group.title)}</h3><div style="font-size:12px;color:var(--muted);">${escHtml(group.meta)}</div></div><div class="seg-group assessment-modes"><button class="seg-btn available ${mode==="q"?"active":""}" onclick="setOfficialExSubMode('${group.id}','q')">تمرین اصلی</button><button class="seg-btn ${resolveOfficialExAsset(group,"sol").url ? "available" : ""} ${mode==="sol"?"active":""}" onclick="setOfficialExSubMode('${group.id}','sol')">پاسخ‌نامه اصلی</button>${group.realExQuestions.length?`<button class="seg-btn available ${mode==="bilingual"?"active":""}" onclick="setOfficialExSubMode('${group.id}','bilingual')">نسخه دوزبانه</button>`:""}</div></div>`;
- if(mode==="bilingual" && group.realExQuestions.length)return html+renderExerciseQuestions(group,0)+supplementary;
+ let html = `<div class="card exercise-heading">
+   <div><h3 style="margin:0;">${escHtml(group.title)}</h3><div style="font-size:12px;color:var(--muted);">${escHtml(group.meta)} · ${toFaNum(group.realExQuestions.length)} سؤال ثبت‌شده</div></div>
+   <div class="seg-group assessment-modes">
+     ${[["q", "تمرین اصلی (انگلیسی)"], ["sol", "پاسخ‌نامه اصلی"], ["bilingual", "نسخه دوزبانه"]].map(([key, label]) =>
+       `<button class="seg-btn ${available[key] ? "available" : ""} ${available[key] && mode === key ? "active" : ""}" ${available[key] ? `onclick="setOfficialExSubMode('${group.id}', '${key}')"` : "disabled"}>${label}</button>`
+     ).join("")}
+   </div>
+ </div>`;
+ if (!available.sol) {
+   html += `<div class="stage-controls"><button class="btn btn-sm" style="align-self:flex-start;" onclick="pickLocalOfficialExPdf('${group.id}', 'sol')">بارگذاری پاسخ‌نامهٔ محلی</button></div>`;
+ }
+ if (!available.q && mode !== "q") {
+   html += `<div class="stage-controls"><button class="btn btn-sm" style="align-self:flex-start;" onclick="pickLocalOfficialExPdf('${group.id}', 'q')">بارگذاری صورت تمرین محلی</button></div>`;
+ }
+ if(mode==="bilingual" && group.realExQuestions.length)return html+renderExerciseQuestions(group)+supplementary;
  const resolved=resolveOfficialExAsset(group,mode==="sol"?"sol":"q");
  html+=`<div class="card"><div class="seg-group">${resolved.url?`<a class="btn btn-primary" href="${escHtml(resolved.url)}" target="_blank" rel="noopener">باز کردن منبع اصلی ↗</a>`:""}<button class="btn" onclick="pickLocalOfficialExPdf('${group.id}','${mode==="sol"?"sol":"q"}')">انتخاب PDF محلی</button></div>${!resolved.url?`<p>${escHtml(group.solutionNote||"فایل پاسخ‌نامه در بانک فعلی ثبت نشده است.")}</p>`:resolved.isPdf?`<div class="pdf-stage" style="margin-top:12px;"><iframe src="${escHtml(resolved.url)}#view=FitH" title="${escHtml(group.title)}"></iframe></div>`:""}</div>`;
  return html+supplementary;
