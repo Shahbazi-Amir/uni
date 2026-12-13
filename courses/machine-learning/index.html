@@ -523,6 +523,8 @@
   .sidebar-settings {border-top:1px solid var(--border); padding-top:10px; font-size:12px; color:var(--muted);}
   .sidebar-settings summary {cursor:pointer; padding:7px 4px; font-weight:500;}
   .sidebar-settings > :not(summary) {margin:8px 0;}
+  .lesson-list[hidden] {display:none;}
+  .assessment-modes .seg-btn.available:not(.active) {background:var(--success-soft); color:var(--success); border-color:var(--success);}
   .exercise-heading {display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;}
   .exercise-source-list {display:grid; gap:8px;}
   .exercise-source {text-align:right; width:100%; white-space:normal; padding:10px 12px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); color:var(--text); cursor:pointer;}
@@ -548,9 +550,6 @@
     </div>
 
     <nav id="primaryNav" class="primary-nav" aria-label="ناوبری اصلی"></nav>
-    <div class="chapter-label">فصل‌های درسی</div>
-    <input type="text" class="search-input" id="searchInput" placeholder="جست‌وجوی فصل…" oninput="renderSidebar()">
-    <div class="lesson-list" id="lessonList"></div>
     <details class="sidebar-settings"><summary>تنظیمات و فایل‌های محلی</summary>
     <button class="btn" id="themeBtn" onclick="toggleTheme()">حالت تاریک</button>
 
@@ -622,7 +621,6 @@ let examConfig = {
   section: "official", // "official" (1-to-1 UPenn exams) | "custom" (13-lesson practice builder)
   activeExamId: "fa22_final",
   activeMode: "bilingual", // "questions" | "solutions" | "bilingual"
-  onlyWithSolutions: false,
   selectedLessons: APP_DATA.lessons.map(l => l.id),
   qType: "all",
   countLimit: "all",
@@ -925,34 +923,85 @@ function normalizeLessonTab(){
  if(currentTab==="questions" && !getAllLessonQuestions(lesson).length) currentTab="study";
 }
 
-function renderSidebar(){
- updateProgress();
- const q=(document.getElementById("searchInput").value||"").trim().toLowerCase();
- const nav=document.getElementById("primaryNav");
- const items=[
- ["dashboard","داشبورد",'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',"",openDashboard],
- ["full_exam","آزمون‌ها",'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',toFaNum(APP_DATA.officialExams.length),openFullExamCenter],
- ["all_exercises","تمرین‌ها",'<path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 18 2 2 3-4"/>',toFaNum(APP_DATA.officialExercises.filter(g=>g.realExQuestions.length).length),openAllExercisesCenter]
- ];
- nav.replaceChildren();
- for(const [id,title,svg,count,action] of items){
-   const b=document.createElement("button");
-   b.className="nav-entry"+(currentView===id?" active":"");
-   if(currentView===id)b.setAttribute("aria-current","page");
-   b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg><span>${title}</span>${count?`<span class="nav-count">${count}</span>`:""}`;
-   b.onclick=action; nav.appendChild(b);
- }
- const list=document.getElementById("lessonList");
- list.replaceChildren();
- APP_DATA.lessons.forEach(l=>{
-   if(q && !(l.title+" "+l.subtitle+" "+l.originBadge).toLowerCase().includes(q))return;
-   const b=document.createElement("button");
-   const st=state.status[l.id]||"none";
-   b.className="chapter-entry"+(currentView===l.id?" active":"");
-   if(currentView===l.id)b.setAttribute("aria-current","page");
-   b.innerHTML=`<span class="chapter-no">${toFaNum(l.id)}</span><span class="chapter-title">${escHtml(l.title.replace(/^درس\s+\d+:\s*/,""))}</span><span class="chapter-status ${st==="done"||st==="study"?st:""}" title="${st==="done"?"مسلط شدم":st==="study"?"در حال مطالعه":"شروع نشده"}"></span>`;
-   b.onclick=()=>openLesson(l.id); list.appendChild(b);
- });
+const expandedMenus = new Set();
+
+function renderSidebar() {
+  updateProgress();
+  const previousSearch = document.getElementById("searchInput");
+  const search = previousSearch?.value || "";
+  const hadSearchFocus = previousSearch && document.activeElement === previousSearch;
+  const query = search.trim().toLowerCase();
+  const nav = document.getElementById("primaryNav");
+  const exercises = APP_DATA.officialExercises.filter(group => group.realExQuestions.length);
+  const items = [
+    { id: "dashboard", title: "داشبورد", icon: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>', action: openDashboard },
+    { id: "full_exam", title: "آزمون‌ها", icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>', entries: APP_DATA.officialExams,
+      active: exam => currentView === "full_exam" && exam.id === examConfig.activeExamId,
+      action: exam => { currentView = "full_exam"; clickExamRow(exam.id); } },
+    { id: "all_exercises", title: "تمرین‌ها", icon: '<path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 18 2 2 3-4"/>', entries: exercises,
+      active: group => currentView === "all_exercises" && group.id === activeExerciseId,
+      action: group => openAllExercisesCenter(group.id) },
+    { id: "lessons", title: "درس‌ها", entries: APP_DATA.lessons,
+      active: lesson => lesson.id === currentView,
+      action: lesson => openLesson(lesson.id) }
+  ];
+
+  nav.replaceChildren();
+  for (const { id, title, icon, entries, active, action } of items) {
+    const button = document.createElement("button");
+    button.className = "nav-entry" + ((currentView === id || (id === "lessons" && typeof currentView === "number")) ? " active" : "");
+    button.innerHTML = `${icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>` : ""}<span>${title}</span>`;
+    nav.appendChild(button);
+    if (!entries) {
+      button.onclick = action;
+      if (currentView === id) button.setAttribute("aria-current", "page");
+      continue;
+    }
+
+    const panel = document.createElement("div");
+    panel.id = "menu-" + id;
+    panel.className = "lesson-list";
+    panel.hidden = !expandedMenus.has(id);
+    button.setAttribute("aria-controls", panel.id);
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+    button.innerHTML += `<span class="nav-count">${toFaNum(entries.length)} <span aria-hidden="true">▾</span></span>`;
+    button.onclick = () => {
+      panel.hidden = !panel.hidden;
+      if (panel.hidden) expandedMenus.delete(id);
+      else expandedMenus.add(id);
+      button.setAttribute("aria-expanded", String(!panel.hidden));
+    };
+    nav.appendChild(panel);
+
+    if (id === "lessons") {
+      const field = document.createElement("input");
+      field.type = "search";
+      field.className = "search-input";
+      field.id = "searchInput";
+      field.placeholder = "جست‌وجوی فصل…";
+      field.setAttribute("aria-label", "جست‌وجوی فصل");
+      field.value = search;
+      field.oninput = renderSidebar;
+      panel.appendChild(field);
+      if (hadSearchFocus) field.focus();
+    }
+
+    for (const entry of entries) {
+      if (id === "lessons" && query && !(entry.title + " " + entry.subtitle + " " + entry.originBadge).toLowerCase().includes(query)) continue;
+      const link = document.createElement("button");
+      link.className = "chapter-entry" + (active(entry) ? " active" : "");
+      if (active(entry)) link.setAttribute("aria-current", "page");
+      if (id === "lessons") {
+        const status = state.status[entry.id] || "none";
+        const statusLabel = status === "done" ? "مسلط شدم" : status === "study" ? "در حال مطالعه" : "شروع نشده";
+        link.innerHTML = `<span class="chapter-no">${toFaNum(entry.id)}</span><span class="chapter-title">${escHtml(entry.title.replace(/^درس\s+\d+:\s*/, ""))}</span><span class="chapter-status ${status === "done" || status === "study" ? status : ""}" title="${statusLabel}"></span>`;
+      } else {
+        link.textContent = id === "full_exam" ? entry.title.split(" — دانشگاه")[0] : entry.title;
+      }
+      link.onclick = () => action(entry);
+      panel.appendChild(link);
+    }
+  }
 }
 
 /* Navigation functions */
@@ -1077,7 +1126,42 @@ function renderDualExerciseCard(ex, idx) {
 /* ============================================================
    DUAL-BOX QUESTION RENDERER (Strict Independent Persian / English Reveal)
    ============================================================ */
-function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers, showLessonTag) {
+// These labels describe the closest topic in the local slides without changing
+// which questions are included in each chapter.
+const questionLessonsByExam = {
+  fa22: [5, 12, 12, 3, 8, 4, 5, 10, 13, 10, null],
+  fa24mt1: [10, 9, 3, 7, 7, 5, 7, 5, 12, 4, 7, 7, 10, 12, 12],
+  sp22: [3, 2, null, 1, 10, 10, 8, 12, 3, 6, 7, 2, 3, 7, 5, 10, 11, 12, 4, 10, 5, 10, null, null, 10],
+  sp23: [8, null, 1, 8, null, 2, 3, 5, 11, 10, 7, 7, 7, null, 5, 12, null, 10, 7, null, 11, 12, 10, 2],
+  fa24mt2: [10, 10, 7, 7, null, 1, 11, 5, 11, 10, 9, null, null, 12],
+  fa25_mt2: [3, 3, 5, 11, null, null, null, null, 12, null, null, 11, 10],
+  fa25_mt1: [null, null, null, null, null, null, null, null, null, 7]
+};
+const exerciseQuestionLessons = {
+  hw1_q1a: 4, hw1_q1b: 4, hw1_q3a: 13, hw1_q3b: 13,
+  hw1_q4a: 3, hw1_q4b: 3, hw1_q5a: 4, hw1_q5b: 3, hw1_q5c: 3,
+  hw2_q1: 3, hw2_q2: 4, hw2_q3: 4, hw2_q4: 2, hw2_q5: 5, hw2_q6: 3,
+  sp22_q20_bn: 13
+};
+
+function getQuestionLessonTitle(question) {
+  if (question._lessonTitle) return question._lessonTitle;
+  const match = /^(.*)_q(\d+)$/.exec(question.id);
+  const number = exerciseQuestionLessons[question.id] ?? (match && questionLessonsByExam[match[1]]?.[Number(match[2]) - 1]);
+  return APP_DATA.lessons.find(lesson => lesson.id === number)?.title || "";
+}
+
+function getQuestionReference(question) {
+  const source = question.sourceMeta || "";
+  if (question._isCustom) return source;
+  const separator = source.indexOf(" — ");
+  return separator >= 0 ? source.slice(separator + 3) : (source.match(/\(صفحه.*$/)?.[0] || "");
+}
+
+function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers) {
+  const lessonTitle = getQuestionLessonTitle(q);
+  const reference = getQuestionReference(q);
+  const numberLabel = q.examNumLabel?.replace(/^.* — (?=سؤال )/, "");
   const pdfMode = openPdfBox[q.id] || null;
   let activePdfUrl = null;
   if (pdfMode === "exam") activePdfUrl = q.officialPdf || null;
@@ -1135,12 +1219,11 @@ function renderDualQuestionCard(q, idx, showFa, showEn, lockAnswers, showLessonT
     <div class="dual-q-wrap">
       <div class="dual-q-top">
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12.2px; color:var(--muted);">
-          <span class="tbl-type ${isChoice ? '' : 'desc'}">${q.examNumLabel ? escHtml(q.examNumLabel) : ('سؤال ' + toFaNum(idx + 1))} — ${typeLabel}${q.points ? ' (' + escHtml(q.points) + ')' : ''}</span>
-          ${showLessonTag ? `<span class="badge b-study">${escHtml(q._lessonTitle)}</span>` : ''}
-          <span>${escHtml(q.sourceMeta)}</span>
+          <span class="tbl-type ${isChoice ? '' : 'desc'}">${numberLabel ? escHtml(numberLabel) : ('سؤال ' + toFaNum(idx + 1))} — ${typeLabel}${q.points ? ' (' + escHtml(q.points) + ')' : ''}</span>
+          ${lessonTitle ? `<span class="badge b-study">${escHtml(lessonTitle.replace(/^درس (\d+)/, (_, n) => "درس " + toFaNum(n)))}</span>` : ''}
+          ${reference ? `<span>${escHtml(reference)}</span>` : ''}
         </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <span class="badge b-none">${escHtml(q.relevance || 'مرتبط با اسلاید')}</span>
           ${q._isCustom ? `<button class="btn btn-sm btn-danger" onclick="deleteCustomQ(${q._lessonId}, ${q._cIdx})">حذف</button>` : ''}
         </div>
       </div>
@@ -1454,19 +1537,8 @@ function clickExamRow(examId) {
   if (nextMode === "solutions" && ex && !ex.hasOfficialSolution) {
     nextMode = hasBilingual ? "bilingual" : "questions";
   }
-  selectOfficialExamMode(examId, nextMode, true);
-}
-
-function setOnlyWithSolutions(flag) {
-  examConfig.onlyWithSolutions = flag;
-  if (flag) {
-    const cur = getActiveOfficialExam();
-    if (cur && !cur.hasOfficialSolution) {
-      const firstSol = APP_DATA.officialExams.find(e => e.hasOfficialSolution);
-      if (firstSol) examConfig.activeExamId = firstSol.id;
-    }
-  }
-  renderMain();
+  selectOfficialExamMode(examId, nextMode, false);
+  window.scrollTo({ top: 0 });
 }
 
 function pickLocalOfficialExamPdf(examId, kind) {
@@ -1497,74 +1569,10 @@ function bulkRevealOfficialExam(examId, lang, open) {
 function renderFullExamCenter() {
   const activeExam = getActiveOfficialExam();
   const mode = examConfig.activeMode || "questions";
-  const withSolCount = APP_DATA.officialExams.filter(e => e.hasOfficialSolution).length;
-  const shownExams = examConfig.onlyWithSolutions
-    ? APP_DATA.officialExams.filter(e => e.hasOfficialSolution)
-    : APP_DATA.officialExams;
   const realQs = activeExam.realExamQuestions || [];
+  const solutionAvailable = activeExam.hasOfficialSolution || !!localOfficialExamPdfs[activeExam.id + ":solutions"];
 
   let html = `
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <div>
-          <h2 style="margin:0 0 4px; color:var(--purple); font-size:19px;">امتحانات رسمی دانشگاه پنسیلوانیا (روی هر ردیف کلیک کنید)</h2>
-          <div style="font-size:12.8px; color:var(--muted);">۶ مجموعه آزمون منتسب به دانشگاه پنسیلوانیا و سؤالات دوزبانه موجود (ممیزی کامل نشده)، پاسخ‌نامه رسمی (یا راه‌حل تحلیلی برای آزمون‌های بدون کلید عمومی) و تمام نمودارهای اصلی PDF به‌صورت خودکفا آماده هستند.</div>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-          <button class="btn btn-sm ${!examConfig.onlyWithSolutions ? 'btn-primary' : ''}" onclick="setOnlyWithSolutions(false)">همه آزمون‌های رسمی (${toFaNum(APP_DATA.officialExams.length)})</button>
-          <button class="btn btn-sm ${examConfig.onlyWithSolutions ? 'btn-green' : ''}" onclick="setOnlyWithSolutions(true)">فقط دارای پاسخ‌نامه رسمی (${toFaNum(withSolCount)})</button>
-          <a class="btn btn-sm" href="https://www.engineering.upenn.edu/~cis5190/fall2025/files.html" target="_blank" rel="noopener">آرشیو سایت دانشگاه ↗</a>
-        </div>
-      </div>
-
-      <div class="table-wrap">
-        <table class="linear-tbl">
-          <thead>
-            <tr>
-              <th>امتحان رسمی دانشگاه</th>
-              <th>وضعیت پاسخ‌نامه رسمی</th>
-              <th>وضعیت نسخه دوزبانه </th>
-              <th>انتخاب مستقیم حالت نمایش</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${shownExams.map(ex => {
-              const isSelected = ex.id === activeExam.id;
-              const rCount = (ex.realExamQuestions || []).length;
-              return `
-                <tr class="exam-row-clickable ${isSelected ? 'selected-row' : ''}" onclick="clickExamRow('${ex.id}')" title="برای باز کردن این آزمون کلیک کنید">
-                  <td>
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
-                      <span class="tbl-type ${ex.examKind.includes('پایان') ? '' : 'desc'}">${ex.examKind}</span>
-                      <strong style="color:${isSelected ? 'var(--purple)' : 'var(--text)'};">${ex.title.replace(' — دانشگاه پنسیلوانیا', '')}</strong>
-                    </div>
-                    <div style="font-size:11.5px; color:var(--muted);">${ex.term}</div>
-                  </td>
-                  <td style="white-space:nowrap;">
-                    ${ex.hasOfficialSolution
-                      ? '<span class="orig-pill">پاسخ‌نامه رسمی دارد ✓</span>'
-                      : '<span class="ai-pill">بدون پاسخ‌نامه عمومی دانشگاه</span>'}
-                  </td>
-                  <td style="white-space:nowrap;">
-                    ${rCount > 0
-                      ? `<span class="orig-pill">آماده (${toFaNum(rCount)} سؤال ثبت‌شده)</span>`
-                      : '<span class="badge b-none">در انتظار آپلود PDF برای استخراج </span>'}
-                  </td>
-                  <td style="white-space:nowrap;" onclick="event.stopPropagation()">
-                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                      <button class="btn btn-sm ${isSelected && mode==='questions' ? 'btn-primary' : ''}" onclick="selectOfficialExamMode('${ex.id}', 'questions', true)">سؤالات اصلی</button>
-                      <button class="btn btn-sm ${isSelected && mode==='solutions' ? 'btn-green' : ''}" onclick="selectOfficialExamMode('${ex.id}', 'solutions', true)">${ex.hasOfficialSolution ? 'پاسخ‌نامه رسمی' : 'وضعیت پاسخ‌نامه'}</button>
-                      <button class="btn btn-sm ${isSelected && mode==='bilingual' ? 'btn-purple' : ''}" onclick="selectOfficialExamMode('${ex.id}', 'bilingual', true)">نسخه دوزبانه </button>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            }).join("")}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
     <div id="examViewerAnchor" class="card" style="padding:13px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border:1.5px solid var(--purple);">
       <div>
         <div style="font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -1573,10 +1581,10 @@ function renderFullExamCenter() {
         </div>
         <strong style="font-size:15px; color:var(--purple);">${activeExam.title}</strong>
       </div>
-      <div class="seg-group">
-        <button class="seg-btn ${mode==='questions' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'questions', false)">۱. سؤالات اصلی (انگلیسی PDF)</button>
-        <button class="seg-btn ${mode==='solutions' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'solutions', false)">۲. پاسخ‌نامه اصلی (PDF)</button>
-        <button class="seg-btn ${mode==='bilingual' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'bilingual', false)">۳. نسخه دوزبانه </button>
+      <div class="seg-group assessment-modes">
+        <button class="seg-btn available ${mode==='questions' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'questions', false)">۱. سؤالات اصلی (انگلیسی PDF)</button>
+        <button class="seg-btn ${solutionAvailable ? 'available' : ''} ${mode==='solutions' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'solutions', false)">۲. پاسخ‌نامه اصلی (PDF)</button>
+        <button class="seg-btn ${realQs.length ? 'available' : ''} ${mode==='bilingual' ? 'active' : ''}" onclick="selectOfficialExamMode('${activeExam.id}', 'bilingual', false)">۳. نسخه دوزبانه </button>
       </div>
     </div>
   `;
@@ -2111,15 +2119,14 @@ function revealExerciseGroup(id,lessonId,lang,open){
 function renderAllExercisesCenter(){
  const group=APP_DATA.officialExercises.find(g=>g.id===activeExerciseId)||APP_DATA.officialExercises[0];
  const mode=officialExSubMode[group.id]||(group.realExQuestions.length?"bilingual":"q");
- const count=APP_DATA.officialExercises.reduce((n,g)=>n+g.realExQuestions.length,0);
- const listed=APP_DATA.officialExercises.filter(g=>g.realExQuestions.length);
  const links=APP_DATA.officialExercises.filter(g=>!g.realExQuestions.length);
- let html=`<div class="card"><h2 style="margin:0 0 5px;">تمرین‌های دانشگاهی</h2><p style="color:var(--muted);margin:0 0 16px;">${toFaNum(count)} سؤال ثبت‌شده از تکالیف دانشگاهی؛ فایل اصلی و پاسخ‌نامه در صورت دسترسی. آزمون‌ها در بخش مستقل آزمون‌ها قرار دارند.</p><div class="exercise-source-list">${listed.map(g=>`<button class="exercise-source ${g.id===group.id?"active":""}" onclick="openAllExercisesCenter('${g.id}')"><strong>${escHtml(g.title)}</strong><small>${toFaNum(g.realExQuestions.length)} سؤال · ${escHtml(g.status)}</small></button>`).join("")}</div>${links.length?`<details style="margin-top:14px;" ${group.realExQuestions.length?"":"open"}><summary>منابع رسمی تکمیلی (بدون نسخه دوزبانه ثبت‌شده)</summary><div class="exercise-source-list" style="margin-top:10px;">${links.map(g=>`<button class="exercise-source ${g.id===group.id?"active":""}" onclick="openAllExercisesCenter('${g.id}')">${escHtml(g.title)}</button>`).join("")}</div></details>`:""}</div>`;
- html+=`<div class="card exercise-heading"><div><h3 style="margin:0;">${escHtml(group.title)}</h3><div style="font-size:12px;color:var(--muted);">${escHtml(group.meta)}</div></div><div class="seg-group"><button class="seg-btn ${mode==="q"?"active":""}" onclick="setOfficialExSubMode('${group.id}','q')">تمرین اصلی</button><button class="seg-btn ${mode==="sol"?"active":""}" onclick="setOfficialExSubMode('${group.id}','sol')">پاسخ‌نامه اصلی</button>${group.realExQuestions.length?`<button class="seg-btn ${mode==="bilingual"?"active":""}" onclick="setOfficialExSubMode('${group.id}','bilingual')">نسخه دوزبانه</button>`:""}</div></div>`;
- if(mode==="bilingual" && group.realExQuestions.length)return html+renderExerciseQuestions(group,0);
+ const supplementary = `${links.length?`<details style="margin-top:14px;" ${group.realExQuestions.length?"":"open"}><summary>منابع رسمی تکمیلی (بدون نسخه دوزبانه ثبت‌شده)</summary><div class="exercise-source-list" style="margin-top:10px;">${links.map(g=>`<button class="exercise-source ${g.id===group.id?"active":""}" onclick="openAllExercisesCenter('${g.id}')">${escHtml(g.title)}</button>`).join("")}</div></details>`:""}`;
+ let html = "";
+ html+=`<div class="card exercise-heading"><div><h3 style="margin:0;">${escHtml(group.title)}</h3><div style="font-size:12px;color:var(--muted);">${escHtml(group.meta)}</div></div><div class="seg-group assessment-modes"><button class="seg-btn available ${mode==="q"?"active":""}" onclick="setOfficialExSubMode('${group.id}','q')">تمرین اصلی</button><button class="seg-btn ${resolveOfficialExAsset(group,"sol").url ? "available" : ""} ${mode==="sol"?"active":""}" onclick="setOfficialExSubMode('${group.id}','sol')">پاسخ‌نامه اصلی</button>${group.realExQuestions.length?`<button class="seg-btn available ${mode==="bilingual"?"active":""}" onclick="setOfficialExSubMode('${group.id}','bilingual')">نسخه دوزبانه</button>`:""}</div></div>`;
+ if(mode==="bilingual" && group.realExQuestions.length)return html+renderExerciseQuestions(group,0)+supplementary;
  const resolved=resolveOfficialExAsset(group,mode==="sol"?"sol":"q");
  html+=`<div class="card"><div class="seg-group">${resolved.url?`<a class="btn btn-primary" href="${escHtml(resolved.url)}" target="_blank" rel="noopener">باز کردن منبع اصلی ↗</a>`:""}<button class="btn" onclick="pickLocalOfficialExPdf('${group.id}','${mode==="sol"?"sol":"q"}')">انتخاب PDF محلی</button></div>${!resolved.url?`<p>${escHtml(group.solutionNote||"فایل پاسخ‌نامه در بانک فعلی ثبت نشده است.")}</p>`:resolved.isPdf?`<div class="pdf-stage" style="margin-top:12px;"><iframe src="${escHtml(resolved.url)}#view=FitH" title="${escHtml(group.title)}"></iframe></div>`:""}</div>`;
- return html;
+ return html+supplementary;
 }
 function renderMain() {
   const area = document.getElementById("mainArea");
