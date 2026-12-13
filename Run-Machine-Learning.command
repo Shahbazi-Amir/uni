@@ -1,9 +1,8 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-if [ ! -f index.html ] || [ ! -d ML_Package ]; then
-  printf '%s\n' 'Missing local index.html or ML_Package. Keep both beside this launcher.'
-  read -r -p 'Press Enter to close. ' _
-  exit 1
+bash scripts/install-ml.sh
+if [ ! -d ML_Package ]; then
+  printf '%s\n' 'ML_Package is missing. Local PDF and audio files are not included in the repository.'
 fi
 open index.html
