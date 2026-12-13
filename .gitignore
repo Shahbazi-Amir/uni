@@ -1,0 +1,49 @@
+# macOS / editors
+.DS_Store
+.AppleDouble
+._*
+.idea/
+.vscode/
+*.swp
+# Local legacy course (do not publish before source/rights review)
+/ML_Package/
+/index.html
+# Local-only sources, exports, credentials and personal study data
+/local/
+**/private/
+**/personal/
+**/raw/
+**/downloads/
+**/backups/
+**/node_modules/
+**/__pycache__/
+**/.venv/
+.env
+.env.*
+!.env.example
+*.log
+# Source/media files require explicit publication review before exceptions
+*.pdf
+*.PDF
+*.m4a
+*.M4A
+*.mp3
+*.MP3
+*.wav
+*.ogg
+*.flac
+*.mp4
+*.mov
+*.webm
+*.epub
+*.djvu
+*.zip
+*.7z
+*.rar
+*.ppt
+*.pptx
+*.doc
+*.docx
+# Build outputs
+/dist/
+/build/

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "",
+  "title": {
+    "fa": "",
+    "en": ""
+  },
+  "status": "draft",
+  "syllabus": [],
+  "lessons": [],
+  "sourceRegistry": "sources/registry.json",
+  "languages": [
+    "fa",
+    "en"
+  ]
+}

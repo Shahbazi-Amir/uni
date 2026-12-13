@@ -1,0 +1,34 @@
+{
+  "id": "",
+  "sourceId": "",
+  "locator": {
+    "page": null,
+    "question": null
+  },
+  "lessonIds": [],
+  "type": "",
+  "points": null,
+  "original": {
+    "language": "en",
+    "text": null,
+    "options": [],
+    "figures": []
+  },
+  "translation": {
+    "language": "fa",
+    "text": null,
+    "options": [],
+    "reviewStatus": "pending"
+  },
+  "officialSolution": {
+    "status": "not_verified",
+    "sourceId": null,
+    "locator": null
+  },
+  "educationalExplanation": {
+    "text": null,
+    "origin": null,
+    "reviewStatus": "pending"
+  },
+  "publicationStatus": "pending"
+}

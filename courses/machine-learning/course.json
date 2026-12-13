@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "machine-learning",
+  "title": {
+    "fa": "یادگیری ماشین",
+    "en": "Machine Learning"
+  },
+  "status": "draft",
+  "syllabus": [],
+  "lessons": [],
+  "sourceRegistry": "sources/registry.json",
+  "languages": [
+    "fa",
+    "en"
+  ]
+}
