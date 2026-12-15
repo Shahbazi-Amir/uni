@@ -16,3 +16,6 @@ node scripts/import-course.mjs /path/to/course-directory --stage
 python3 scripts/serve-uni.py <course-id> --staged
 ```
 پوشهٔ ورودی باید course.json، رجیستری زیر sources/ و questions/registry.json داشته باشد. دستور اول فقط گزارش ساختاری می‌دهد؛ دستور دوم draft را در local/course-imports/courses/<course-id>/ خارج Git و بدون بازنویسی کپی می‌کند. رسانهٔ ثبت‌شده با حق انتشار مستند و مسیر امن زیر public-assets کپی می‌شود؛ بقیه فایل‌ها در محل اولیه می‌مانند. گزارش draft ناقص به معنی آماده بودن درس نیست. اجرای محلی با موتور مشترک انجام می‌شود؛ هیچ مجوز انتشار خودکار صادر نمی‌شود. شرح قرارداد و آزمون در engine/import/README.md شاخهٔ توسعه.
+
+## ورود خصوصی از رابط (نسخه آزمایشی)
+از worktree توسعه با Node/npm و Python3: ابتدا `npm install --ignore-scripts --omit=optional --no-audit --no-fund --package-lock=false` (نصب یک‌باره PDF.js محلی)، سپس `python3 scripts/serve-uni.py --intake --port 8766`. دستور یکپارچه با SHA ثابت در HANDOFF. فایل‌ها با نام اصلی در IndexedDB همان پروفایل/origin ذخیره می‌شوند، نه در Git، سرور یا backup JSON. نقش پیشنهادی را بررسی کنید؛ اگر مبهم است انتخاب کنید. صفحه و بازه زمان فقط با نگاشت معلوم وارد شود؛ بدون آن صوت مستقل پخش می‌شود. هیچ داده آموزشی یا مجوز انتشار تولید نمی‌شود؛ دوره خصوصی با draft عمومی و منابع تأییدشده فرق دارد. برای بازیابی همان پورت/پروفایل و فایل اصلی را نگه دارید.
