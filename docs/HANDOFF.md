@@ -44,6 +44,9 @@
 
 - T02 (DONE): GitHub Actions run 49516804380، job 152445473152، HEAD دقیق `a13bc54eb6b377eb52f48fed77215e3462eeb492`، ubuntu-24.04، Node 22.23.5، Python 3.12.16، Playwright 1.57.0 و pypdf 5.9.0. نتیجه API: completed/success؛ گام Full regression success؛ لاگ نهایی «19/19 suites passed; failures: []». اجرای پیش‌فرض `python tests/run-regression.py` بدون استثنا: ۹ مجموعه Node (۲۱۴ شمار assertion گزارش‌شده)، ۶ آزمون Chromium مؤلفه، سرور واقعی ۲۷ درخواست، baseline از HTML واقعی دیسک با SHA ثابت و ۴ آزمون منفی، مهاجرت کامل Node (۱۱۶ رکورد بدون تغییر، ۱۵۶ فراداده، ۱۵ گروه)، HTTP انتهابه‌انتها با boot ماژول، درخواست فقط loopback، بازیابی storage پس از reload/restart، جداسازی دو شناسه، پخش WAV و درخواست fragment PDF، پاسخ مستقل، خروج بین تب‌ها و بسته شدن واقعی فرآیند موفق. مانع محیط محلی با runner مجاز GitHub رفع شد؛ هیچ محدودیتی دور زده نشد. لینک شاهد: https://github.com/Shahbazi-Amir/uni/actions/runs/49516804380 . این پذیرش فنی fixture است، نه تأیید صدای شنیداری، صفحه بصری PDF بومی، برابری رابط واقعی ML، صحت علمی/حقوق منابع یا اجرای مک. CLI نوشتن پیش‌نویس واقعی هنوز آزمون نشده. ۱۵ DONE، صفر OPEN، ۴ BLOCKED. فاز ۳ تکمیل؛ فاز ۴ نیازمند پذیرش L02 و دو درس واقعی. R01 فقط پس از پذیرش مالک و همه دروازه‌ها.
 
+
+- آماده‌سازی L02: [راهنمای پذیرش مک](L02_ACCEPTANCE.md) اضافه شد؛ clone مستقل و پورت آزمایشی 8766، فرمان‌های واقعی draft/inspect/stage/serve و چک‌لیست FAIL/BLOCKED، بدون تغییر نصب فعلی. در develop/testing کامیت `9f01023dac55a392fef66e68de49d6de5dd913d7` آزمون واقعی نوشتن draft، عدم overwrite، بایت‌های staging و سرو/خروج در workspace موقت CI اضافه کرد. اجرای آن هنوز تأیید نشده؛ هیچ ادعای اجرای مک یا پذیرش L02 نیست. نسخهٔ دادهٔ مهاجرت‌یافته pending است؛ برابری ظاهری/عملکردی واقعی منوط به تکمیل renderer، بازبینی و منابع مالک.
+
 ## گزارش تاریخی (بدون تغییر محتوایی)
 
 # گزارش تحویل اصلاح محدود رابط UNI
