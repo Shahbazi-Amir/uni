@@ -74,7 +74,7 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window) {
     url=env.URL.createObjectURL(new Blob([blob],{type}));audio=add('audio','');const active=audio;active.controls=true;active.preload='auto';active.style.width='100%';
     for(const event of ['timeupdate','seeking','loadedmetadata','play'])active.addEventListener(event,()=>{if(audio===active)sync();});
     active.addEventListener('error',()=>{if(audio===active){clear();status.textContent='فایل صوتی قابل پخش نیست.';}});
-    active.playbackRate=Number(speed.value);controls.hidden=false;
+    active.playbackRate=Number(speed.value);active.after(controls);controls.hidden=false;
     active.addEventListener('ended',()=>{if(audio!==active||disposed||!auto.checked||select.selectedIndex+1>=entries.length)return;select.selectedIndex++;update(true);});
     active.src=url;status.textContent='صوت آمادهٔ پخش است.';setupTimeline();
     if(autoplay)active.play().catch(()=>{if(audio===active)status.textContent='پخش خودکار ممکن نیست؛ دکمه پخش را بزنید.';});
