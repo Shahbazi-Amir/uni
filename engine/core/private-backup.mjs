@@ -9,6 +9,7 @@ const uniq=(items,key)=>new Set(items.map(key)).size===items.length;
 const lessonId=v=>typeof v==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
 export function backupKeyKind(key,courseId){
   if(!token(courseId)||typeof key!=='string')return null;
+  if(key==='uni:appearance:v1:'+courseId)return 'appearance';
   if(key==='uni:media:v1:'+courseId)return 'media';
   if(key==='uni:ml-review:v1:'+courseId&&courseId==='machine-learning')return 'ml-review';
   if(key==='uni:study:v1:'+courseId)return 'study';
@@ -31,6 +32,7 @@ export function captureBackup(storage,courseId){
 }
 function validValue(kind,raw,cid){
   if(typeof raw!=='string')return false;
+  if(kind==='appearance')return ['light','dark'].includes(raw);
   try{
     const d=JSON.parse(raw);
     if(!obj(d)||d.schemaVersion!==1)return false;

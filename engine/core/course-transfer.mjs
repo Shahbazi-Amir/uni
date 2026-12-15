@@ -1,5 +1,5 @@
 // Private course transfer: JSON metadata + SHA-256 file bindings, never binary files or external upload.
-import {openMediaDB,fileFingerprint} from '../media/media-library.mjs';
+import {openMediaDB,fileFingerprint,localCandidates} from '../media/media-library.mjs';
 import {validateLocal} from '../media/course-intake.mjs';
 import {captureBackup,validateBackup,inspectRestore,restoreBackup} from './private-backup.mjs';
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -16,6 +16,7 @@ export async function captureCourseTransfer(indexedDB,storage,course,bank){
   const cid=course.manifest.id,record=meta({...course,questions:bank.all()}),db=await readDb(indexedDB,cid,record.sources.map(s=>s.id));
   if(course.privateLocal){if(!same(db.record,record))throw Error('Course changed; reload before exporting');validateLocal(record);}else if(!course.mlReview)throw Error('Unsupported transfer course');
   const files=[];for(const [sid,r] of db.files)files.push(await bindingOf(sid,r));
+  const fresh=await readDb(indexedDB,cid,record.sources.map(s=>s.id));if(!same(fresh.record,db.record)||fresh.files.size!==db.files.size||[...db.files].some(([sid,r])=>fresh.files.get(sid)?.revision!==r.revision||!!fresh.files.get(sid)?.file!==!!r.file))throw Error('Course or file changed during export; retry');
   const activity=captureBackup(storage,cid);validateBackup(activity,cid);
   return {format:'uni-course-transfer',schemaVersion:1,courseId:cid,record,files,activity};
 }
@@ -26,7 +27,8 @@ export function validateCourseTransfer(input,mlRecord=null){
   if(cid==='machine-learning'){if(!mlRecord||!same(record,mlRecord))throw Error('ML baseline differs; nothing restored');}
   else validateLocal(record);
   const sourceIds=new Set(record.sources.filter(s=>s.localRole!=='link').map(s=>s.id));
-  if(!b.files.every(x=>validBinding(x)&&sourceIds.has(x.sourceId))||new Set(b.files.map(x=>x.sourceId)).size!==b.files.length)throw Error('Invalid file bindings');
+  const fileCourse={...record,mlReview:cid==='machine-learning'};
+  if(!b.files.every(x=>validBinding(x)&&sourceIds.has(x.sourceId)&&localCandidates(fileCourse,{name:x.fingerprint.name,type:record.sources.find(s=>s.id===x.sourceId)?.kind==='video'?'video/'+(x.fingerprint.name.toLowerCase().endsWith('.webm')?'webm':'mp4'):''}).some(s=>s.id===x.sourceId))||new Set(b.files.map(x=>x.sourceId)).size!==b.files.length)throw Error('Invalid file bindings');
   const activity=validateBackup(b.activity,cid);
   const lessons=new Map(record.manifest.lessons.map(l=>[l.id,l]));
   for(const e of activity.entries)if(e.key==='uni:media:v1:'+cid){const d=JSON.parse(e.value);if(d.lastLesson&&!lessons.has(d.lastLesson)||d.entries.some(x=>!lessons.has(x.lessonId)||['pdfId','audioId','videoId'].some(k=>x[k]!=null&&!lessons.get(x.lessonId).sourceIds.includes(x[k]))))throw Error('Invalid media association');}
@@ -39,7 +41,8 @@ export async function inspectCourseTransfer(indexedDB,storage,input,mlRecord=nul
   const existing=new Map();
   for(const [sid,r] of db.files){existing.set(sid,r);const expected=b.files.find(x=>x.sourceId===sid);if(!expected||!same(await bindingOf(sid,r),expected))conflicts++;}
   for(const f of b.files)if(!existing.get(f.sourceId)?.file)missing++;
-  return {backup:b,conflicts,missing,additions:plan.additions,existing};
+  const unknown=b.courseId==='machine-learning'?0:b.record.sources.filter(s=>s.localRole!=='link'&&!b.files.some(f=>f.sourceId===s.id)).length;
+  return {backup:b,conflicts,missing,unknown,additions:plan.additions,existing};
 }
 export async function restoreCourseTransfer(indexedDB,storage,input,mlRecord=null){
   const plan=await inspectCourseTransfer(indexedDB,storage,input,mlRecord),b=plan.backup,cid=b.courseId;if(plan.conflicts)throw Error('Existing data conflicts; nothing written');
@@ -68,6 +71,6 @@ export function renderCourseTransfer(root,view,env,course,bank,catalog){
   let planned=null,ml=null,generation=0;const refresh=()=>apply.disabled=!planned||!confirm.checked||planned.conflicts>0;
   file.addEventListener('change',()=>{generation++;planned=null;confirm.checked=false;refresh();});confirm.addEventListener('change',refresh);
   const readMl=async()=>{const base='/courses/machine-learning/';const read=async p=>{const r=await env.fetch(base+p,{redirect:'error'});if(!r.ok)throw Error('ML review unavailable');return r.json();};return {manifest:await read('course.json'),sources:await read('sources/registry.json'),questions:await read('questions/registry.json')};};
-  inspect.addEventListener('click',async()=>{const gen=++generation;planned=null;refresh();try{const selected=file.files?.[0];if(!selected||selected.size>50*1024*1024)throw Error('Invalid backup size');const b=JSON.parse(await selected.text());if(course&&b.courseId!==course.manifest.id)throw Error('Different course; restore from intake');ml=b.courseId==='machine-learning'&&catalog.mlReview?await readMl():null;const result=await inspectCourseTransfer(env.indexedDB,env.localStorage,b,ml);if(gen!==generation||!panel.isConnected)return;planned=result;status.textContent='تعارض: '+result.conflicts+' · فایل نیازمند اتصال مجدد: '+result.missing+' · رکورد مطالعه جدید: '+result.additions;refresh();}catch(e){if(gen===generation)status.textContent='بررسی ناموفق؛ هیچ داده‌ای نوشته نشد. '+e.message;}});
+  inspect.addEventListener('click',async()=>{const gen=++generation;planned=null;refresh();try{const selected=file.files?.[0];if(!selected||selected.size>50*1024*1024)throw Error('Invalid backup size');const b=JSON.parse(await selected.text());if(course&&b.courseId!==course.manifest.id)throw Error('Different course; restore from intake');ml=b.courseId==='machine-learning'&&catalog.mlReview?await readMl():null;const result=await inspectCourseTransfer(env.indexedDB,env.localStorage,b,ml);if(gen!==generation||!panel.isConnected)return;planned=result;status.textContent='تعارض: '+result.conflicts+' · فایل نیازمند اتصال مجدد: '+result.missing+' · منبع بدون اثرانگشت فایل: '+result.unknown+' · رکورد مطالعه جدید: '+result.additions;refresh();}catch(e){if(gen===generation)status.textContent='بررسی ناموفق؛ هیچ داده‌ای نوشته نشد. '+e.message;}});
   apply.addEventListener('click',async()=>{if(!planned||!confirm.checked||planned.conflicts)return;apply.disabled=true;try{const b=planned.backup;await restoreCourseTransfer(env.indexedDB,env.localStorage,b,ml);env.location.href='?course='+encodeURIComponent(b.courseId)+(b.courseId==='machine-learning'?'':'&local=1')+'#/course/'+encodeURIComponent(b.courseId);}catch(e){status.textContent='بازیابی ناموفق؛ داده قبلی محفوظ بماند. '+e.message;planned=null;refresh();}});
 }
