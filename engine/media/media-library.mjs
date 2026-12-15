@@ -8,10 +8,14 @@ export function localCandidates(course,file){
   const order=new Map();for(const [i,l] of course.manifest.lessons.entries())for(const [j,s] of (l.sourceIds??[]).entries())if(!order.has(s))order.set(s,{lesson:l.title.fa,index:i+1,sourceOrder:j+1});
   return course.sources.filter(s=>kind.includes(s.kind)&&s.reviewStatus!=='rejected'&&order.has(s.id)).map(s=>({id:s.id,title:s.title||s.id,kind:s.kind,...order.get(s.id),exact:[s.assetPath,s.localFilename,s.legacy?.path,s.legacy?.file].some(v=>basename(v)===file.name)})).sort((a,b)=>a.index-b.index||a.sourceOrder-b.sourceOrder);
 }
+export function openMediaDB(indexedDB){
+  if(!indexedDB)throw Error('Browser media storage unavailable');
+  return new Promise((resolve,reject)=>{const req=indexedDB.open('uni-private-media-v1',2);req.onupgradeneeded=()=>{for(const name of ['files','courses'])if(!req.result.objectStoreNames.contains(name))req.result.createObjectStore(name);};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Media storage blocked'));});
+}
 export function createMediaLibrary(indexedDB,course){
   if(!indexedDB)throw Error('Browser media storage unavailable');
   const cid=course.manifest.id;
-  const db=()=>new Promise((resolve,reject)=>{const req=indexedDB.open('uni-private-media-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Media storage blocked'));});
+  const db=()=>openMediaDB(indexedDB);
   const transaction=async(mode,fn)=>{const connection=await db();try{return await new Promise((resolve,reject)=>{const tx=connection.transaction('files',mode),store=tx.objectStore('files');let result;const request=fn(store);request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Media transaction aborted'));});}finally{connection.close();}};
   const get=async sid=>{const r=await transaction('readonly',s=>s.get([cid,sid]));return r&&r.file&&typeof r.revision==='string'?r:null;};
   async function put(sid,file,expectedRevision){

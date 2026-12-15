@@ -3,6 +3,7 @@ import {loadCourse} from './course-loader.mjs';
 import {mountShell,routeFor} from './shell.mjs';
 import {createMediaState} from '../media/media-state.mjs';
 import {openPdfCanvas} from '../media/pdf-renderer.mjs';
+import {readLocalCourse,renderCourseIntake,intakeCourse} from '../media/course-intake.mjs';
 import {createMediaLibrary,renderMediaImport} from '../media/media-library.mjs';
 import {createStudyStore} from './study-store.mjs';
 import {renderStudyPanel} from './study-panel.mjs';
@@ -22,10 +23,13 @@ const release = () => {assessment?.dispose();audio?.dispose();pdf?.dispose();unm
 const stop = () => {stopped = true;abort.abort();release();root.textContent = 'مطالعه پایان یافت.';};
 connectExit(document.querySelector('#session-controls'),stop);
 try {
-  const id = new URL(location.href).searchParams.get('course');
+  const params=new URL(location.href).searchParams,intake=params.get('intake')==='1';
+  const id = intake?'local-intake':params.get('course');
   if (!id || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw Error('شناسهٔ درس نامعتبر یا غایب است.');
   const base = new URL('../../courses/' + id + '/', import.meta.url);
+  const local=intake?intakeCourse():params.get('local')==='1'?await readLocalCourse(window.indexedDB,id):null;
   const readJson = async path => {
+    if(local){if(path==='course.json')return local.manifest;if(path===local.manifest.sourceRegistry)return local.sources;if(path==='questions/registry.json')return local.questions;throw Error('Unknown private registry path');}
     const url = new URL(path, base);
     if (!url.href.startsWith(base.href)) throw Error('Path outside course');
     const response = await fetch(url, {redirect:'error',signal:abort.signal});
@@ -50,10 +54,12 @@ try {
     assessment?.dispose();
     audio?.dispose();
     pdf?.dispose();
+    if(intake){renderCourseIntake(root,view,window);return;}
     if(view.lesson)try{mediaState?.visit(view.lesson.id);}catch{}
     pdf = renderPdfPanel(root, view, course, base,window,mediaState,library,openPdfCanvas);
     audio = renderAudioPanel(root, view, course, base, pdf,window,mediaState,library);
     renderMediaImport(root,view,course,library);
+    renderCourseIntake(root,view,window);
     assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);
