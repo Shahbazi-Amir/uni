@@ -1,0 +1,62 @@
+// A01: one immutable course-scoped question bank. No content generation.
+import {validateManifest} from '../core/manifest.mjs';
+import {validateSourceRegistry,validateSourceLinks} from '../core/course-loader.mjs';
+const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const text=v=>typeof v==='string'&&v.trim().length>0;
+const id=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v);
+const review=v=>['pending','verified','rejected'].includes(v);
+const publication=v=>['pending','approved','link_only','prohibited'].includes(v);
+const locator=v=>object(v)&&((Number.isSafeInteger(v.page)&&v.page>0)||text(v.page)||(Number.isSafeInteger(v.question)&&v.question>0)||text(v.question));
+const approved=s=>s?.reviewStatus==='verified'&&s.publicationStatus==='approved'&&text(s.rightsEvidence);
+const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
+export function createQuestionBank(course,records) {
+  const {manifest,sources}=course;
+  for(const result of [validateManifest(manifest),validateSourceRegistry(sources)])if(!result.ok)throw Error(result.errors.join('; '));
+  const links=validateSourceLinks(manifest,sources);if(!links.ok)throw Error(links.errors.join('; '));
+  if(!Array.isArray(records))throw Error('Question registry must be an array');
+  const sourceMap=new Map(sources.map(s=>[s.id,s])),lessonMap=new Map(manifest.lessons.map(l=>[l.id,l])),bank=new Map(),origins=new Set();
+  const require=(ok,label)=>{if(!ok)throw Error(label);};
+  const refs=(values,lookup,label)=>{require(Array.isArray(values),label+' must be an array');require(new Set(values).size===values.length,label+' duplicate reference');for(const v of values)require(lookup.has(v),label+' unknown reference: '+v);};
+  for(const q of records){
+    require(object(q)&&id(q.id)&&!bank.has(q.id),'Invalid or duplicate question id');
+    const at=q.id+': ',source=sourceMap.get(q.sourceId);
+    require(source&&source.reviewStatus!=='rejected',at+'invalid source');
+    require(locator(q.locator),at+'original locator required');
+    const key=JSON.stringify([q.sourceId,q.locator.page??null,q.locator.question??null]);require(!origins.has(key),at+'duplicate original locator');origins.add(key);
+    require(text(q.type)&&(q.points===null||(Number.isFinite(q.points)&&q.points>=0)),at+'type/points invalid');
+    require(object(q.original)&&q.original.language==='en'&&(text(q.original.text)||q.original.text===null)&&Array.isArray(q.original.options)&&Array.isArray(q.original.figures),at+'original invalid');
+    require(object(q.translation)&&q.translation.language==='fa'&&(text(q.translation.text)||q.translation.text===null)&&Array.isArray(q.translation.options)&&review(q.translation.reviewStatus),at+'translation invalid');
+    require(q.translation.reviewStatus!=='verified'||(text(q.translation.text)&&text(q.original.text)),at+'verified translation incomplete');
+    require(publication(q.publicationStatus),at+'publication invalid');
+    require(q.publicationStatus!=='approved'||approved(source),at+'original publication rights missing');
+    const sol=q.officialSolution;
+    require(object(sol)&&['not_verified','not_found','verified'].includes(sol.status),at+'official status invalid');
+    if(sol.status==='verified'){
+      const ss=sourceMap.get(sol.sourceId);require(ss?.reviewStatus==='verified'&&['solution','solutions','answer-key','answer_key','official-solution'].includes(ss.kind)&&locator(sol.locator),at+'official source/locator invalid');
+      require(sol.text==null||text(sol.text),at+'official text invalid');
+      require(q.publicationStatus!=='approved'||(sol.text==null&&sol.translation==null)||approved(ss),at+'official publication rights missing');
+    }else{require((sol.sourceId==null||sourceMap.has(sol.sourceId))&&sol.text==null&&sol.translation==null,at+'unverified official answer must not contain answer text');}
+    const exp=q.educationalExplanation;
+    require(object(exp)&&(exp.text===null||text(exp.text))&&review(exp.reviewStatus),at+'explanation invalid');
+    require(exp.text===null||text(exp.origin),at+'explanation origin required');
+    refs(q.lessonIds,lessonMap,at+'lessons');
+    const evidence=q.lessonEvidence??[];require(Array.isArray(evidence),at+'lesson evidence invalid');
+    const witnessed=new Set();
+    for(const e of evidence){
+      require(object(e)&&q.lessonIds.includes(e.lessonId),at+'evidence lesson mismatch');
+      const s=sourceMap.get(e.sourceId),l=lessonMap.get(e.lessonId);
+      require(s?.reviewStatus==='verified'&&['slide','slides'].includes(s.kind)&&l.sourceIds?.includes(s.id)&&locator(e.locator),at+'slide evidence invalid');witnessed.add(e.lessonId);
+    }
+    require(q.lessonIds.every(l=>witnessed.has(l)),at+'lesson assignment lacks slide evidence');
+    bank.set(q.id,freeze(structuredClone(q)));
+  }
+  const groups=new Map();const assessments=manifest.assessments??[];require(Array.isArray(assessments),'Invalid assessments');
+  for(const a of assessments){
+    require(object(a)&&id(a.id)&&!groups.has(a.id)&&['exam','exercise'].includes(a.kind),'Invalid or duplicate assessment');
+    require(sourceMap.has(a.sourceId),'Unknown assessment source');refs(a.questionIds,bank,'Assessment '+a.id);
+    require(a.questionIds.every(q=>bank.get(q).sourceId===a.sourceId),'Assessment source mismatch');groups.set(a.id,freeze(structuredClone(a.questionIds)));
+  }
+  const all=Object.freeze([...bank.values()]);
+  return Object.freeze({courseId:manifest.id,size:all.length,all:()=>all,get:q=>bank.get(q),forLesson:l=>Object.freeze(all.filter(q=>q.lessonIds.includes(l))),forAssessment:a=>Object.freeze((groups.get(a)??[]).map(q=>bank.get(q)))});
+}
+export async function loadQuestionBank(course,readJson){return createQuestionBank(course,await readJson('questions/registry.json'));}
