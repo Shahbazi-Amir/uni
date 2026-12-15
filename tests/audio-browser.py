@@ -72,13 +72,18 @@ window.start=course=>{
     page.wait_for_function('document.querySelector("audio").readyState>=2 && !document.querySelector("audio").seeking',timeout=6000)
     print('Checking playback and cleanup...',flush=True)
     audio.evaluate('a=>{window.oldAudio=a;a.play().catch(e=>{window.playError=String(e)})}');page.wait_for_function('oldAudio.currentTime>0 && !oldAudio.paused',timeout=6000, polling=100)
+    # Keep route-exit teardown independent of automatic track selection.
+    oldurl=audio.get_attribute('src')
+    page.locator('nav a').filter(has_text='second').press('Enter')
+    expect(page.locator('nav a[aria-current=page]')).to_contain_text('second')
+    expect(audio).to_have_count(0);assert page.evaluate('oldAudio.paused && !oldAudio.hasAttribute("src")');assert oldurl in page.evaluate('revoked')
+    page.locator('nav a').filter(has_text='first').press('Enter')
+    expect(page.locator('nav a[aria-current=page]')).to_contain_text('first')
+    apanel.get_by_label('انتخاب پادکست').select_option('second-track');audioinput.set_input_files(audiofile);expect(audio).to_have_count(1)
     # Ended on a local track advances to the next registered source without fetching a link-only asset.
     apanel.get_by_label('پخش خودکار بعدی').check();audio.evaluate("a=>a.dispatchEvent(new Event('ended'))")
-    expect(apanel.get_by_label('انتخاب پادکست')).to_have_value('link');expect(audio).to_have_count(0)
-    apanel.get_by_label('انتخاب پادکست').select_option('second-track');audioinput.set_input_files(audiofile);expect(audio).to_have_count(1)
-    page.wait_for_function('document.querySelector("audio").readyState>=2 && !document.querySelector("audio").seeking');audio.evaluate('a=>{window.oldAudio=a;a.play().catch(()=>{})}');page.wait_for_function('oldAudio.currentTime>0 && !oldAudio.paused')
-    oldurl=audio.get_attribute('src');page.locator('nav a').filter(has_text='second').click();expect(audio).to_have_count(0);assert page.evaluate('oldAudio.paused && !oldAudio.hasAttribute("src")');assert oldurl in page.evaluate('revoked')
-    page.locator('nav a').filter(has_text='first').click();apanel.get_by_label('انتخاب پادکست').select_option('link');expect(apanel.get_by_role('link',name='باز کردن منبع صوت اصلی')).to_have_attribute('href','https://example.invalid/link');expect(audio).to_have_count(0)
+    expect(apanel.get_by_label('انتخاب پادکست')).to_have_value('link')
+    expect(apanel.get_by_role('link',name='باز کردن منبع صوت اصلی')).to_have_attribute('href','https://example.invalid/link');expect(audio).to_have_count(0)
     assert not page.evaluate('requests');assert not errors,errors
     browser.close()
 print('M02 Chromium: real 5-second WAV decoding/playback, seek and PDF fragment, gap, wrong PDF, track/lesson stop, invalid file, link-only, cleanup passed.')
