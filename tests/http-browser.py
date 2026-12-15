@@ -67,7 +67,13 @@ def main():
             with socket.socket() as sock:assert sock.connect_ex(('127.0.0.1',port))!=0
         try:
             url=launch('fixture-a');page=context.new_page();open_course(page,url)
-            page.locator('#study-note').fill('fixture A');page.locator('#study-status').select_option('complete');page.get_by_role('button',name='ذخیره').click()
+            page.locator('#study-note').fill('fixture A');page.locator('#study-status').select_option('complete')
+            study_panel=page.locator('section.card').filter(has=page.locator('#study-note'))
+            study_panel.get_by_role('button',name='ذخیره',exact=True).click()
+            expect(study_panel.get_by_role('status')).to_have_text('ذخیره شد.')
+            saved=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
+            assert saved['entries'][0]['note']=='fixture A', 'Initial note was not persisted'
+
             pp=page.locator('[data-personal-panel]')
             pp.locator('summary').click()
             pp.get_by_label('نوع سؤال').select_option('descriptive')
@@ -81,6 +87,8 @@ def main():
             pp.get_by_label('Personal question response').fill('personal en')
             page.locator('[data-assessment-panel] .assessment-language.fa').get_by_label('پاسخ شخصی',exact=True).fill('official fa')
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer').fill('official en')
+            before_reload=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
+            assert before_reload==saved, 'Study state changed during assessment/private activity'
             page.reload();expect(page.locator('#study-note')).to_have_value('fixture A')
             expect(pp.get_by_label('پاسخ به سؤال شخصی')).to_have_value('personal fa')
             expect(pp.get_by_label('Personal question response')).to_have_value('personal en')
