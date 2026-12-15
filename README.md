@@ -20,4 +20,7 @@ python3 scripts/validate.py
 ## سیاست انتشار
 مخزن عمومی است. دسترسی عمومی به فایل در وب به معنی اجازهٔ بازنشر نیست. ابتدا منبع و مجوز ثبت و بررسی شود؛ سپس فقط فایل‌های مجاز به شکل انتخابی وارد مخزن شوند. منابع محلی/خصوصی و دادهٔ مطالعه منتشر نشوند. Gitignore جایگزین کنترل فایل‌های staged یا حذف تاریخچهٔ قبلی نیست.
 
-[استاندارد منابع](docs/source-policy.md) · [ساختار پروژه](docs/architecture.md) · [نمونهٔ یادگیری ماشین](courses/machine-learning/README.md)
+[استاندارد منابع](docs/source-policy.md) · [ساختار پروژه](docs/ARCHITECTURE.md) · [نمونهٔ یادگیری ماشین](courses/machine-learning/README.md)
+
+## مدیریت توسعه
+[بریف](docs/PROJECT_BRIEF.md) · [نقشه راه](docs/ROADMAP.md) · [وظایف](docs/TASKS.md) · [پذیرش](docs/CHECKLIST.md) · [آزمون](docs/TEST_PLAN.md) · [ورود درس](docs/COURSE_STANDARD.md) · [تحویل](docs/HANDOFF.md) · [تاریخچه](CHANGELOG.md)
