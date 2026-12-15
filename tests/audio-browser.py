@@ -10,6 +10,9 @@ pdf=io.BytesIO();writer.write(pdf)
 wav=io.BytesIO()
 with wave.open(wav,'wb') as w:
     w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b'\x00\x00'*40000)
+longwav=io.BytesIO()
+with wave.open(longwav,'wb') as w:
+    w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b'\x00\x00'*320000)
 base='https://uni.test/courses/fixture-a/'
 def source(sid,kind,**extra):
     return dict(id=sid,kind=kind,title=sid,institution='fixture',url='https://example.invalid/'+sid,reviewStatus='verified',publicationStatus='prohibited',**extra)
@@ -40,11 +43,16 @@ window.start=course=>{
     audioinput.set_input_files(audiofile);expect(audio).to_have_count(1)
     page.wait_for_function('document.querySelector("audio").readyState>=1',timeout=6000)
     assert audio.evaluate('a=>a.duration')==5
+    # Use an independently generated long WAV to check the full fifteen-second movement,
+    # rather than relying on browser-specific seek-to-EOF behavior on a 5s clip.
+    audioinput.set_input_files(dict(name='long.wav',mimeType='audio/wav',buffer=longwav.getvalue()))
+    page.wait_for_function('document.querySelector("audio")?.duration===40 && document.querySelector("audio").readyState>=2')
     apanel.get_by_label('سرعت پخش').select_option('1.5');assert audio.evaluate('a=>a.playbackRate')==1.5
-    page.wait_for_function('document.querySelector("audio").readyState>=2 && !document.querySelector("audio").seeking')
-    apanel.get_by_role('button',name='۱۵ ثانیه جلو').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-5)<0.02')
-    apanel.get_by_role('button',name='۱۵ ثانیه عقب').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime)<0.02')
+    audio.evaluate('a=>a.currentTime=20');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05')
+    apanel.get_by_role('button',name='۱۵ ثانیه جلو').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-35)<0.05')
+    apanel.get_by_role('button',name='۱۵ ثانیه عقب').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05')
     apanel.get_by_label('سرعت پخش').select_option('1')
+    audioinput.set_input_files(audiofile);page.wait_for_function('document.querySelector("audio")?.duration===5 && document.querySelector("audio").readyState>=2')
     audio.evaluate('a=>a.currentTime=1.5');expect(sync).to_contain_text('صفحهٔ درخواستی: 2');assert frame.get_attribute('src').endswith('#page=2')
     audio.evaluate('a=>a.currentTime=3.5');expect(sync).to_contain_text('صفحه‌ای ثبت نشده')
     audio.evaluate('a=>a.currentTime=1.5');expect(sync).to_contain_text('صفحهٔ درخواستی: 2')

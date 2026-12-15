@@ -34,6 +34,11 @@ export function pageAt(timeline,seconds) {
   if(!Array.isArray(timeline)||!Number.isFinite(seconds)||seconds<0)return null;
   return timeline.find(s=>seconds>=s.start&&seconds<s.end)?.page??null;
 }
+export function seekTarget(current,duration,delta){
+  if(![current,duration,delta].every(Number.isFinite)||duration<=0)return null;
+  // Seek just inside the playable endpoint. Some decoders immediately reset at exact EOF.
+  return Math.max(0,Math.min(Math.max(0,duration-0.01),current+delta));
+}
 export function renderAudioPanel(root,view,course,base,pdf,env=window) {
   if(!view.lesson)return {dispose(){}};
   const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.audioPanel='';panel.style.marginTop='12px';root.querySelector('main').append(panel);
@@ -52,7 +57,7 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window) {
   const back=add('button','۱۵ ثانیه عقب',controls),forward=add('button','۱۵ ثانیه جلو',controls);back.type=forward.type='button';
   const autoLabel=add('label',' پخش خودکار بعدی',controls),auto=add('input','',autoLabel);auto.type='checkbox';auto.setAttribute('aria-label','پخش خودکار بعدی');
   let audio=null,url=null,controller=null,generation=0,disposed=false,track=null,timeline=null;
-  const jump=delta=>{if(audio&&Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(audio.duration,audio.currentTime+delta));};
+  const jump=delta=>{if(!audio)return;const target=seekTarget(audio.currentTime,audio.duration,delta);if(target!==null)audio.currentTime=target;};
   back.addEventListener('click',()=>jump(-15));forward.addEventListener('click',()=>jump(15));
   speed.addEventListener('change',()=>{if(audio)audio.playbackRate=Number(speed.value);});
   const clear=()=>{controls.hidden=true;generation++;controller?.abort();controller=null;if(audio){const old=audio;audio=null;old.pause();old.removeAttribute('src');old.load();old.remove();}if(url){env.URL.revokeObjectURL(url);url=null;}syncStatus.textContent='';};
