@@ -40,3 +40,9 @@ assert.throws(()=>createQuestionBank(fc,[{...fq,officialSolution:{status:'not_fo
 assert.throws(()=>createQuestionBank(fc,[{...fq,officialSolution:{...fq.officialSolution,figures:[fig]}}]));
 assert.throws(()=>createQuestionBank(fc,[{...fq,officialSolution:{...fq.officialSolution,formulas:{en:42}}}]));
 console.log('L02: figure reference, formula and official-solution validation passed');
+
+assert.throws(()=>createQuestionBank({...course,manifest:{...manifest,assessments:[{...manifest.assessments[0],navigation:'resource'}]}},[q]));
+assert.throws(()=>createQuestionBank({...course,manifest:{...manifest,assessments:[{...manifest.assessments[0],navigationTitle:42}]}},[q]));
+const resourceGroup={id:'resource',kind:'exercise',sourceId:'exam',questionIds:[],navigation:'resource'};
+assert.deepEqual(createQuestionBank({...course,manifest:{...manifest,assessments:[...manifest.assessments,resourceGroup]}},[q]).forAssessment('resource'),[]);
+console.log('L02: resource navigation schema checks passed');

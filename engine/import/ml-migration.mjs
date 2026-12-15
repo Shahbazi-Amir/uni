@@ -20,7 +20,7 @@ export function buildMlDraft(html, blobSha) {
     const sourceId=addSource('assessment-'+g.id,kind,g.title,g.questionPdf??g.questionUrl??g.url,g);
     const solutionUrl=g.solutionPdf??g.solutionUrl,solutionId=solutionUrl?addSource('solution-'+g.id,'solution',g.title,solutionUrl,{legacyGroupId:g.id,legacySolutionNote:g.solutionNote??null}):null;
     for(const id of questionIds){assert(!owners.has(id),'Question has multiple original groups: '+id);owners.set(id,{sourceId,solutionId});}
-    assessments.push({id:g.id,kind,sourceId,questionIds:[...questionIds],legacySolutionSourceId:solutionId});
+    assessments.push({id:g.id,kind,sourceId,questionIds:[...questionIds],legacySolutionSourceId:solutionId,...(kind==='exercise'&&!questionIds.length?{navigation:'resource'}:{}),...(kind==='exam'?{navigationTitle:g.title.split(' — دانشگاه')[0]}:{})});
   }
   assert(owners.size===ids.length&&ids.every(id=>owners.has(id)),'Question group coverage incomplete');
   const candidateLessons=new Map(ids.map(id=>[id,[]]));

@@ -81,6 +81,8 @@ export function createQuestionBank(course,records) {
   for(const a of assessments){
     require(object(a)&&id(a.id)&&!groups.has(a.id)&&['exam','exercise'].includes(a.kind),'Invalid or duplicate assessment');
     require(sourceMap.has(a.sourceId),'Unknown assessment source');refs(a.questionIds,bank,'Assessment '+a.id);
+    require(a.navigation===undefined||(a.navigation==='resource'&&a.kind==='exercise'&&a.questionIds.length===0),'Invalid resource-only assessment navigation');
+    require(a.navigationTitle===undefined||text(a.navigationTitle),'Invalid assessment navigation title');
     require(a.questionIds.every(q=>bank.get(q).sourceId===a.sourceId),'Assessment source mismatch');groups.set(a.id,freeze(structuredClone(a.questionIds)));
   }
   const all=Object.freeze([...bank.values()]);

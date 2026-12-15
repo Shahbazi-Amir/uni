@@ -21,3 +21,14 @@ const cases = [
   () => {const old=JSON.stringify(a);renderShell(a);assert.equal(JSON.stringify(a),old);}
 ];
 cases.forEach(fn=>fn());console.log(`${cases.length} shell unit tests passed`);
+
+const grouped={...a,manifest:{...a.manifest,assessments:[{id:'ex1',kind:'exam',sourceId:'exam',questionIds:['q']},{id:'hw1',kind:'exercise',sourceId:'hw',questionIds:['q']},{id:'resource',kind:'exercise',sourceId:'resource',questionIds:[],navigation:'resource'}]},sources:[{id:'exam',title:'exam'},{id:'hw',title:'hw'},{id:'resource',title:'resource title'}]};
+const groupedHtml=renderShell(grouped),navHtml=groupedHtml.split('</nav>')[0];
+assert.ok(navHtml.indexOf('data-nav-group="exam"')<navHtml.indexOf('data-nav-group="exercise"'));
+assert.ok(navHtml.indexOf('data-nav-group="exercise"')<navHtml.indexOf('data-nav-group="lesson"'));
+assert.ok(!navHtml.includes('/assessment/resource'));
+assert.ok(groupedHtml.includes('data-assessment-resources')&&groupedHtml.includes('/assessment/resource'));
+assert.match(renderShell(grouped,'',{exam:false}),/data-nav-group="exam">/);
+assert.match(renderShell(grouped,'#/course/fixture-a/assessment/ex1',{exam:false}),/data-nav-group="exam" open>/);
+assert.ok(navHtml.includes('data-lesson-search'));
+console.log('L02: 7 navigation parity checks passed');

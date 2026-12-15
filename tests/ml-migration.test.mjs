@@ -9,6 +9,9 @@ function verifyMigration(html,sha){
   const d=buildMlDraft(html,sha),data=d.legacyData,bank=createQuestionBank({manifest:d.manifest,sources:d.sources},d.questions);
   check(bank.size===116&&d.questions.length===116,'Bank size');
   check(d.manifest.lessons.length===13&&d.manifest.assessments.length===15,'Lesson/group count');
+  check(d.manifest.assessments.filter(a=>a.kind==='exam'&&a.navigation!=='resource').length===6,'Exam navigation count');
+  check(d.manifest.assessments.filter(a=>a.kind==='exercise'&&a.navigation!=='resource').length===2,'Exercise navigation count');
+  check(d.manifest.assessments.filter(a=>a.navigation==='resource'&&a.questionIds.length===0).length===7,'Resource-only groups preserved');
   check(d.report.references===200&&d.report.broken===0&&d.report.excludedRetained===5,'Reference counts');
   for(const [id,q] of Object.entries(data.questionBank)){
     const r=bank.get(id);check(r&&JSON.stringify(r.legacy)===JSON.stringify(q),'Raw question changed: '+id);
