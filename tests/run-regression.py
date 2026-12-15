@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-NODE = ('manifest', 'course-loader', 'shell', 'study-store', 'activity-store', 'pdf-panel', 'audio-panel', 'question-bank', 'assessment-panel', 'course-import')
+NODE = ('manifest', 'course-loader', 'shell', 'study-store', 'activity-store', 'private-backup', 'legacy-activity', 'pdf-panel', 'audio-panel', 'question-bank', 'assessment-panel', 'course-import')
 BROWSER = ('shell-browser', 'study-browser', 'pdf-browser', 'audio-browser', 'exit-browser', 'assessment-browser')
 
 
@@ -18,7 +18,7 @@ def main():
     if args.components_only:
         commands += [['node', 'tests/ml-migration.test.mjs', '--negative-only']]
     else:
-        commands += [['node', 'tests/ml-baseline.mjs'], ['node', 'tests/ml-migration.test.mjs'], [sys.executable, 'tests/http-browser.py']]
+        commands += [['node', 'tests/ml-baseline.mjs'], ['node', 'tests/ml-migration.test.mjs'], [sys.executable, 'tests/http-browser.py'], [sys.executable, 'tests/backup-browser.py']]
     failed = []
     for command in commands:
         print('=== ' + ' '.join(command), flush=True)
