@@ -29,3 +29,6 @@ jobs:
           echo "$RUNNER_TEMP/uni-bin" >> "$GITHUB_PATH"
       - name: Full regression including real HTTP browser
         run: python tests/run-regression.py
+
+      - name: Real ML draft CLI smoke test (isolated temporary workspace)
+        run: python tests/ml-draft-smoke.py
