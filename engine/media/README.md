@@ -1,0 +1,5 @@
+# M01 — PDF adapter
+
+The media panel is mounted only inside a lesson. Source IDs must be associated with that lesson; slide/slides/note/notes kinds are recognized. Only verified approved sources with documented rights and a safe relative PDF path under public-assets/ are fetched. Verified link-only sources use an explicit original-source link. Private/unverified sources use local selection, never upload. Rejected sources are excluded. Object URLs are revoked on selection changes, navigation and page exit. Header/MIME checks are not complete PDF validation; native PDF viewer support is browser-dependent. setPage accepts a positive integer and sets the PDF URL page fragment; actual rendered page verification belongs to M02/T02.
+
+Tests: node tests/pdf-panel.test.mjs; python tests/pdf-browser.py (Chromium, Playwright, pypdf; blank technical fixture generated in memory). The component is tested without network with injected asset reader; actual HTTP boot, native PDF rendering and real course media remain T02/L02 checks. No educational content added.
