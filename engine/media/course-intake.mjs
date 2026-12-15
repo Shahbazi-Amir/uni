@@ -25,7 +25,9 @@ function validateLocal(record){
   const {manifest,sources,questions}=record??{};
   if(!manifest?.id?.startsWith('local-')||manifest.status!=='draft'||!Array.isArray(sources)||sources.some(s=>s.reviewStatus!=='pending'||s.publicationStatus!=='prohibited'||s.assetPath!=null||s.url!=null)||!Array.isArray(questions))throw Error('Invalid private draft');
   for(const result of [validateManifest(manifest,manifest.id),validateSourceRegistry(sources),validateSourceLinks(manifest,sources)])if(!result.ok)throw Error(result.errors.join('; '));
-  createQuestionBank({manifest,sources,privateLocal:true},questions);return record;
+  createQuestionBank({manifest,sources,privateLocal:true},questions);
+  if(questions.length){const rebuiltManifest=structuredClone(manifest),rebuilt=buildPrivateQuestions(rebuiltManifest,sources,draftsFromRecord(record));if(JSON.stringify(rebuilt)!==JSON.stringify(questions)||JSON.stringify(rebuiltManifest.assessments)!==JSON.stringify(manifest.assessments))throw Error('Private review draft and bank differ; original retained');}
+  return record;
 }
 export function buildLocalDraft(cid,title,items,drafts=[]){
   if(!/^local-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cid)||!nonempty(title)||!Array.isArray(items)||!items.length)throw Error('Course title and files required');

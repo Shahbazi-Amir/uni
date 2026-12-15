@@ -76,8 +76,8 @@ export function renderPrivateQuestionEditor(host,getSources,initial=[],getFile=n
     const sp=number(solutionBox,'صفحه پاسخنامه',so.page),sn=field(solutionBox,'شماره سؤال در پاسخنامه','input','text',so.number),se=area(solutionBox,'متن یا عبارت اصلی پاسخنامه',so.en),sf=area(solutionBox,'ترجمه پاسخنامه',so.fa),ek=field(solutionBox,'شماره گزینه درست انگلیسی (۱ به بالا)','input','text',so.enKey),fk=field(solutionBox,'شماره گزینه درست فارسی (۱ به بالا)','input','text',so.faKey),sr=check(solutionBox,'پاسخ و کلید واردشده با پاسخنامه مقابله شدند',so.reviewed),st=check(solutionBox,'ترجمه پاسخنامه بازبینی شد',so.translationReviewed);
     const updateLink=()=>{const x=getSources().find(s=>s.id===source.value),answer=getSources().find(s=>s.id===x?.solutionId);if(lastAnswerId!==undefined&&lastAnswerId!==(answer?.id??'')){sr.checked=st.checked=false;}lastAnswerId=answer?.id??'';link.textContent=answer?'پاسخنامه پیوندخورده: '+answer.name:'پاسخنامه پیوندخورده موجود نیست؛ پاسخ تأیید نشود.';};
     readPage(solutionBox,'خواندن متن صفحه پاسخنامه',()=>getSources().find(s=>s.id===source.value)?.solutionId,()=>num(sp));
-    let lastAnswerId;source.addEventListener('change',()=>{original.checked=translated.checked=sr.checked=st.checked=false;updateLink();});
-    for(const el of [page,numberField,type,en,enOptions])el.addEventListener('input',()=>{original.checked=translated.checked=sr.checked=false;});
+    let lastAnswerId;source.addEventListener('change',()=>{original.checked=translated.checked=sr.checked=st.checked=false;for(const e of evidences)e.reviewed.checked=false;updateLink();});
+    for(const el of [page,numberField,type,en,enOptions])el.addEventListener('input',()=>{original.checked=translated.checked=sr.checked=false;for(const e of evidences)e.reviewed.checked=false;});
     for(const el of [fa,faOptions])el.addEventListener('input',()=>{translated.checked=false;sr.checked=false;});
     for(const el of [sp,sn,se,ek,fk])el.addEventListener('input',()=>{sr.checked=false;});
     sf.addEventListener('input',()=>{st.checked=false;});
