@@ -37,7 +37,7 @@ window.start=course=>{
     page.locator('nav a').filter(has_text='first').click()
     pdfpanel=page.locator('[data-pdf-panel]');apanel=page.locator('[data-audio-panel]')
     expect(apanel.get_by_label('انتخاب پادکست').locator('option')).to_have_count(3)
-    pdfinput=pdfpanel.locator('input');audioinput=apanel.get_by_label('انتخاب صوت محلی');frame=pdfpanel.locator('iframe');audio=apanel.locator('audio');sync=apanel.locator('[data-sync-status]')
+    pdfinput=pdfpanel.locator('input[type=file]');audioinput=apanel.get_by_label('انتخاب صوت محلی');frame=pdfpanel.locator('iframe');audio=apanel.locator('audio');sync=apanel.locator('[data-sync-status]')
     pdffile=dict(name='fixture.pdf',mimeType='application/pdf',buffer=pdf.getvalue());audiofile=dict(name='fixture.wav',mimeType='audio/wav',buffer=wav.getvalue())
     pdfinput.set_input_files(pdffile);expect(frame).to_have_count(1)
     audioinput.set_input_files(audiofile);expect(audio).to_have_count(1)

@@ -14,13 +14,19 @@ export function createMediaLibrary(indexedDB,course){
   const db=()=>new Promise((resolve,reject)=>{const req=indexedDB.open('uni-private-media-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Media storage blocked'));});
   const transaction=async(mode,fn)=>{const connection=await db();try{return await new Promise((resolve,reject)=>{const tx=connection.transaction('files',mode),store=tx.objectStore('files');let result;const request=fn(store);request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Media transaction aborted'));});}finally{connection.close();}};
   const get=async sid=>{const r=await transaction('readonly',s=>s.get([cid,sid]));return r&&r.file&&typeof r.revision==='string'?r:null;};
-  async function put(sid,file){
+  async function put(sid,file,expectedRevision){
     if(!localCandidates(course,file).some(s=>s.id===sid))throw Error('Incompatible registered source');
     if(/\.pdf$/i.test(file.name))await assertPdf(file);else if(!audioType(file.name,file.type)||!file.size)throw Error('Invalid audio file');
     const record={file,revision:'local:'+crypto.randomUUID()};
-    await transaction('readwrite',s=>s.put(record,[cid,sid]));return record;
+    await change(sid,expectedRevision,record);return record;
   }
-  const remove=sid=>transaction('readwrite',s=>s.delete([cid,sid]));
+  async function change(sid,expectedRevision,record){
+    const connection=await db();try{await new Promise((resolve,reject)=>{const tx=connection.transaction('files','readwrite'),store=tx.objectStore('files');let conflict=false;
+      const req=store.get([cid,sid]);req.onsuccess=()=>{if((req.result?.revision??null)!==expectedRevision){conflict=true;tx.abort();return;}if(record)store.put(record,[cid,sid]);else store.delete([cid,sid]);};
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(conflict?Error('Local file changed; original retained'):tx.error??Error('Media transaction aborted'));
+    });}finally{connection.close();}
+  }
+  const remove=(sid,expectedRevision)=>change(sid,expectedRevision,null);
   return {get,put,remove};
 }
 export function renderMediaImport(root,view,course,library){
@@ -36,6 +42,6 @@ export function renderMediaImport(root,view,course,library){
     for(const s of candidates){const o=add('option',s.index+' / '+s.sourceOrder+' · '+s.lesson+' · '+s.kind+' · '+s.title,select);o.value=s.id;}
     if(exact.length===1)select.value=exact[0].id;
     const status=add('p',exact.length===1?'پیشنهاد از نام دقیق؛ تأیید شما لازم است.':candidates.length?'تطبیق قطعی نیست؛ منبع را خودتان انتخاب کنید.':'منبع سازگار ثبت نشده؛ فایل منتسب نمی‌شود.',row);
-    const save=add('button','ثبت این فایل در مرورگر',row);save.type='button';save.disabled=!candidates.length;save.addEventListener('click',async()=>{if(!select.value){status.textContent='ابتدا منبع را انتخاب کنید.';return;}save.disabled=true;const sid=select.value;try{if(await library.get(sid)&&!doc.defaultView.confirm('فایل محلی همین منبع جایگزین شود؟'))return;await library.put(sid,file);status.textContent='فایل ثبت شد؛ در درس مرتبط قابل بازگشایی است.';}catch{status.textContent='ثبت فایل انجام نشد؛ فایل اصلی محفوظ است.';}finally{save.disabled=false;}});
+    const save=add('button','ثبت این فایل در مرورگر',row);save.type='button';save.disabled=!candidates.length;save.addEventListener('click',async()=>{if(!select.value){status.textContent='ابتدا منبع را انتخاب کنید.';return;}save.disabled=true;const sid=select.value;try{const prior=await library.get(sid);if(prior&&!doc.defaultView.confirm('فایل محلی همین منبع جایگزین شود؟'))return;await library.put(sid,file,prior?.revision??null);status.textContent='فایل ثبت شد؛ در درس مرتبط قابل بازگشایی است.';}catch{status.textContent='ثبت فایل انجام نشد؛ فایل اصلی محفوظ است.';}finally{save.disabled=false;}});
   }});
 }

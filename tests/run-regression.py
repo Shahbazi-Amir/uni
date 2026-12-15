@@ -18,7 +18,7 @@ def main():
     if args.components_only:
         commands += [['node', 'tests/ml-migration.test.mjs', '--negative-only']]
     else:
-        commands += [['node', 'tests/ml-baseline.mjs'], ['node', 'tests/ml-migration.test.mjs'], [sys.executable, 'tests/http-browser.py'], [sys.executable, 'tests/backup-browser.py']]
+        commands += [['node', 'tests/ml-baseline.mjs'], ['node', 'tests/ml-migration.test.mjs'], [sys.executable, 'tests/http-browser.py'], [sys.executable, 'tests/backup-browser.py'], [sys.executable, 'tests/media-resume-browser.py']]
     failed = []
     for command in commands:
         print('=== ' + ' '.join(command), flush=True)

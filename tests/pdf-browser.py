@@ -37,7 +37,7 @@ window.start=(course,bytes)=>{
     assert first in page.evaluate('revoked')
     selector.select_option('link');expect(panel.get_by_role('link',name='باز کردن منبع اصلی')).to_have_attribute('href','https://example.invalid/link.pdf');expect(frame).to_have_count(0)
     selector.select_option('private');expect(panel.get_by_role('link',name='باز کردن منبع اصلی')).to_have_count(0)
-    inp=panel.locator('input');inp.set_input_files(dict(name='fake.pdf',mimeType='application/pdf',buffer=b'not pdf'));expect(status).to_contain_text('معتبر نیست')
+    inp=panel.locator('input[type=file]');inp.set_input_files(dict(name='fake.pdf',mimeType='application/pdf',buffer=b'not pdf'));expect(status).to_contain_text('معتبر نیست')
     inp.set_input_files(dict(name='fixture.pdf',mimeType='application/pdf',buffer=pdf));expect(frame).to_have_count(1)
     local=frame.get_attribute('src').split('#')[0]
     assert page.evaluate('async u => (await (await fetch(u)).arrayBuffer()).byteLength',local)==len(pdf)

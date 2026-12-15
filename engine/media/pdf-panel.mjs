@@ -43,10 +43,13 @@ export function renderPdfPanel(root, view, course, base, env = window,mediaState
   const input = add('input','');input.type='file';input.accept='.pdf,application/pdf';input.setAttribute('aria-label','انتخاب PDF محلی');input.style.display='block';
   const open = add('a','باز کردن PDF در پنجره جدا');open.target='_blank';open.rel='noopener noreferrer';open.hidden=true;
   let frame=null, objectUrl=null, generation=0, controller=null, disposed=false, page=1,revision=null;
-  const forget=library?add('button','حذف نسخه محلی ذخیره‌شده'):null;if(forget){forget.type='button';forget.hidden=true;forget.addEventListener('click',async()=>{const sid=select.value;if(!doc.defaultView.confirm('فقط نسخه ذخیره‌شده مرورگر حذف شود؟'))return;try{await library.remove(sid);if(!disposed&&sid===select.value)update(false);}catch{status.textContent='حذف نسخه مرورگر ناموفق بود.';}});}
-  const clear = () => {generation++;controller?.abort();controller=null;frame?.remove();frame=null;open.hidden=true;open.removeAttribute('href');if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}page=1;root.dispatchEvent(new Event('uni-pdf-change'));};
+  const forget=library?add('button','حذف نسخه محلی ذخیره‌شده'):null;if(forget){forget.type='button';forget.hidden=true;forget.addEventListener('click',async()=>{const sid=select.value;if(!doc.defaultView.confirm('فقط نسخه ذخیره‌شده مرورگر حذف شود؟'))return;try{await library.remove(sid,revision);if(!disposed&&sid===select.value)update(false);}catch{status.textContent='حذف نسخه مرورگر ناموفق بود.';}});}
+  const pageControls=add('div','');pageControls.hidden=true;const pageInput=add('input','',pageControls);pageInput.type='number';pageInput.min='1';pageInput.step='1';pageInput.value='1';pageInput.setAttribute('aria-label','شماره صفحه PDF');const pageGo=add('button','رفتن به صفحه',pageControls);pageGo.type='button';
+  const setPage=(next,sourceId)=>{if(!frame||(sourceId!==undefined&&select.value!==sourceId)||!Number.isSafeInteger(next)||next<1)return false;if(next!==page){page=next;frame.src=objectUrl+'#page='+page;if(select.value)remember({pdfId:select.value,pdfRevision:revision,pdfPage:page});}pageInput.value=String(page);return true;};
+  pageGo.addEventListener('click',()=>{if(!setPage(Number(pageInput.value)))status.textContent='شماره صفحه معتبر نیست.';});
+  const clear = () => {pageControls.hidden=true;generation++;controller?.abort();controller=null;frame?.remove();frame=null;open.hidden=true;open.removeAttribute('href');if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}page=1;root.dispatchEvent(new Event('uni-pdf-change'));};
   const show = (blob,startPage) => {
-    page=startPage;
+    page=startPage;pageInput.value=String(page);pageControls.hidden=false;
     objectUrl=env.URL.createObjectURL(blob.type==='application/pdf'?blob:new Blob([blob],{type:'application/pdf'}));
     frame=add('iframe','');frame.title='نمایش PDF';frame.style.width='100%';frame.style.height='70vh';frame.src=objectUrl+'#page='+page;
     frame.addEventListener('error',()=>{status.textContent='نمایش PDF ناموفق بود؛ از پیوند باز کردن استفاده کنید.';});
@@ -56,7 +59,7 @@ export function renderPdfPanel(root, view, course, base, env = window,mediaState
   const update = async (restore=false) => {
     clear();input.value='';official.hidden=true;official.removeAttribute('href');
     if(forget)forget.hidden=true;const sid=select.value,token=generation,previous=readResume();revision=null;
-    if(library&&sid){try{const record=await library.get(sid);if(token!==generation||disposed)return;if(record){await load(record.file,token,record.revision,restore);if(token!==generation||disposed)return;if(forget)forget.hidden=false;status.textContent='فایل محلی ذخیره‌شده: '+record.file.name;return;}}catch{if(token!==generation||disposed)return;status.textContent='خواندن نسخه محلی ناموفق بود؛ فایل را دوباره انتخاب کنید.';return;}}
+    if(library&&sid){try{const record=await library.get(sid);if(token!==generation||disposed)return;if(record){await load(record.file,token,record.revision,restore);if(token!==generation||disposed)return;if(forget)forget.hidden=false;status.textContent='فایل محلی ذخیره‌شده: '+record.file.name;return;}}catch{if(token!==generation||disposed)return;if(previous.pdfId===sid&&typeof previous.pdfRevision==='string'&&previous.pdfRevision.startsWith('local:')){status.textContent='خواندن نسخه محلی ناموفق بود؛ فایل را دوباره انتخاب کنید.';return;}}}
     if(restore&&previous.pdfId===sid&&typeof previous.pdfRevision==='string'&&previous.pdfRevision.startsWith('local:')){status.textContent='فایل محلی قبلی در مرورگر موجود نیست؛ دوباره انتخاب کنید.';return;}
     const access=pdfAccess(entries.find(s=>s.id===sid),base);
     status.textContent='فایل PDF محلی را انتخاب کنید.';
@@ -74,5 +77,5 @@ export function renderPdfPanel(root, view, course, base, env = window,mediaState
     try{await load(file,token,'local:temporary');}catch{if(token===generation&&!disposed){clear();status.textContent='فایل PDF معتبر نیست یا خوانده نشد.';}}
   });
   update(true);
-  return {dispose(){if(disposed)return;disposed=true;clear();panel.remove();},setPage(next,sourceId){if(!frame||(sourceId!==undefined&&select.value!==sourceId)||!Number.isSafeInteger(next)||next<1)return false;if(next!==page){page=next;frame.src=objectUrl+'#page='+page;if(select.value)remember({pdfId:select.value,pdfRevision:revision,pdfPage:page});}return true;}};
+  return {dispose(){if(disposed)return;disposed=true;clear();panel.remove();},setPage};
 }
