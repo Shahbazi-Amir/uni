@@ -33,12 +33,14 @@ export function renderShell(course, hash = '', opened = {}) {
   return `<div class="app"><aside class="sidebar"><header><h1>${title(v.title)}</h1></header><nav aria-label="ناوبری درس">${link(routeFor(v.courseId),'داشبورد',!v.lesson&&!v.assessment,'nav-entry')}${groups}${lessons}</nav></aside><main id="main-area" tabindex="-1">${content}</main></div>`;
 }
 export function mountShell(root, course, browser = window, onDraw = () => {}) {
-  const opened={};let query='';
+  const opened={};let query='', renderedRoute=null;
   const draw = (event) => {
+    const view = getView(course, browser.location.hash);
+    // Queued or duplicate hash events must not destroy the currently mounted forms/media.
+    if (browser.location.hash !== view.route) browser.history.replaceState(null, '', view.route);
+    if (event?.type==='hashchange' && renderedRoute===view.route) return;
     for(const el of root.querySelectorAll('[data-nav-group]'))opened[el.dataset.navGroup]=el.open;
     const sidebarScroll=root.querySelector('.sidebar')?.scrollTop??0;
-    const view = getView(course, browser.location.hash);
-    if (browser.location.hash !== view.route) browser.history.replaceState(null, '', view.route);
     root.innerHTML = renderShell(course, view.route, opened);
     const search=root.querySelector('[data-lesson-search]');
     const filter=()=>{
@@ -53,6 +55,7 @@ export function mountShell(root, course, browser = window, onDraw = () => {}) {
     search.addEventListener('input',()=>{query=search.value;filter();});
     filter();
     onDraw(root, view);
+    renderedRoute=view.route;
     root.querySelector('.sidebar').scrollTop=sidebarScroll;
     if(event?.type==='hashchange'&&typeof browser.scrollTo==='function')browser.scrollTo({top:0,behavior:'instant'});
   };

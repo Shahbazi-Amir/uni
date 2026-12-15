@@ -73,7 +73,10 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         panel2=choose(other,backup);panel2.get_by_role('button',name='بررسی فایل بدون انتقال').click()
         expect(panel2.locator('[data-backup-report]')).to_contain_text('یکسان: 4')
         other.locator('nav a').filter(has_text='same').click()
-        other.locator('#study-note').fill('new note');other.get_by_role('button',name='ذخیره',exact=True).click()
+        other.locator('#study-note').fill('new note');study=other.locator('[data-study-panel]')
+        study.get_by_role('button',name='ذخیره',exact=True).click()
+        expect(study.get_by_role('status')).to_have_text('ذخیره شد.')
+        assert other.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:machine-learning')).entries[0].note")=='new note'
         other.locator('nav a').filter(has_text='داشبورد').click()
         panel2=choose(other,backup);panel2.get_by_role('button',name='بررسی فایل بدون انتقال').click()
         expect(panel2.locator('[data-backup-report]')).to_contain_text('تعارض: 1')

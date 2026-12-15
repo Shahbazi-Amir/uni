@@ -3,6 +3,7 @@ export function renderStudyPanel(root, view, store) {
   const doc = root.ownerDocument;
   const panel = doc.createElement('section');
   panel.className = 'card';
+  panel.dataset.studyPanel = '';
   panel.style.marginTop = '12px';
   root.querySelector('main').append(panel);
   const add = (tag, text, parent = panel) => {

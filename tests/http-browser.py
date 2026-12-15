@@ -68,7 +68,7 @@ def main():
         try:
             url=launch('fixture-a');page=context.new_page();open_course(page,url)
             page.locator('#study-note').fill('fixture A');page.locator('#study-status').select_option('complete')
-            study_panel=page.locator('section.card').filter(has=page.locator('#study-note'))
+            study_panel=page.locator('[data-study-panel]')
             study_panel.get_by_role('button',name='ذخیره',exact=True).click()
             expect(study_panel.get_by_role('status')).to_have_text('ذخیره شد.')
             saved=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")

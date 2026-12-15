@@ -48,13 +48,21 @@ with sync_playwright() as p:
     expect(page.locator('[data-nav-group=lesson]')).not_to_have_attribute('open','')
     page.locator('[data-nav-group=lesson] summary').click()
     page.locator('nav a').filter(has_text='second').click()
+    # Wait for the new route's DOM before extending it: hashchange redraws main.
+    expect(page.locator('main h2')).to_contain_text('second')
+    expect(page.locator('nav a[aria-current=page]')).to_contain_text('second')
     # Real scroll to top on route change, with a tall temporary technical element.
     page.locator('main').evaluate("e=>e.style.minHeight='2500px'")
+    assert page.evaluate('document.scrollingElement.scrollHeight > innerHeight + 800')
     page.evaluate('window.scrollTo(0,800)')
     page.wait_for_function('window.scrollY>0')
+    # Keep the new route scrollable too, so removal of the tall main cannot fake a pass.
+    page.add_style_tag(content='main { min-height: 2500px; }')
+    assert page.evaluate('window.scrollY>0')
     page.locator('nav a').filter(has_text='same').click()
-    page.wait_for_function('window.scrollY===0')
     expect(page.locator('main h2')).to_contain_text('same')
+    page.wait_for_function('window.scrollY===0')
+    assert page.evaluate('document.scrollingElement.scrollHeight > innerHeight + 800')
     page.go_back()
     expect(page.locator('main h2')).to_contain_text('second')
     page.locator('nav a').filter(has_text='داشبورد').click()
