@@ -17,3 +17,5 @@ assert.equal(createAttemptStore(s,course,bank).open(a).attempt.submittedAt,'now'
 const dest=makeStorage(),backup=captureBackup(s,'fixture');restoreBackup(dest,backup,'fixture');assert.deepEqual(captureBackup(dest,'fixture'),backup);assert.deepEqual(createAttemptStore(dest,course,bank).getAnswer(a,'q1','en').selection,[1]);
 const revised={...bank,get:id=>id==='q1'?{...q,original:{...q.original,text:'changed'}}:q2};assert.throws(()=>createAttemptStore(s,course,revised).open(a),/revision/);assert.deepEqual(store.list().map(x=>x.id),[a,b]);assert.throws(()=>store.start([],true));
 console.log('L02F: independent attempts, ordered snapshot, language isolation, stale write, submit, restore and revision checks passed');
+
+const original=s.getItem(store.key);const broken=JSON.parse(original);broken.attempts[0].items[0].responses.en.selection=[99];s.setItem(store.key,JSON.stringify(broken));assert.throws(()=>store.list(),/original retained/);assert.throws(()=>restoreBackup(makeStorage(),captureBackup(s,'fixture'),'fixture'),/Invalid backup record/);s.setItem(store.key,original);assert.equal(store.list().length,2);console.log('L02F: corrupt attempt and backup rejected');

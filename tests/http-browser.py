@@ -25,6 +25,7 @@ def fixture(workspace, cid):
         return dict(id=sid, kind=kind, title=sid, institution='fixture', url='https://example.invalid/'+sid, reviewStatus='verified', publicationStatus='approved', rightsEvidence='technical test fixture', **extra)
     sources = [source('slide','slide',assetPath='public-assets/slide.pdf'), source('track','podcast',assetPath='public-assets/track.wav',pdfSourceId='slide',timeline=[dict(start=0,end=1,page=1),dict(start=1,end=5,page=2)]), source('track-next','podcast',assetPath='public-assets/track.wav'), source('track-long','podcast',assetPath='public-assets/long.wav'), source('exam','exam'), source('answer','solution'), source('figure','figure',parentSourceId='exam',assetPath='public-assets/figure.png'), source('answer-figure','figure',parentSourceId='answer',assetPath='public-assets/answer.png'), source('missing-figure','figure',parentSourceId='exam',assetPath='public-assets/missing.png'), {**source('private-figure','figure',parentSourceId='exam',assetPath='public-assets/private.png'),'publicationStatus':'prohibited'}]
     manifest = dict(schemaVersion=1,id=cid,title=dict(fa=cid,en=cid),status='draft',syllabus=[],lessons=[dict(id='same',title=dict(fa='same',en='same'),sourceIds=['slide','track','track-next','track-long'])],sourceRegistry='sources/registry.json',languages=['fa','en'],assessments=[dict(id='exam-1',kind='exam',sourceId='exam',questionIds=['q1'])])
+    manifest['practice']=dict(order='bank',groups=[dict(id='fixture-group',title=dict(fa='fixture group',en='fixture group'),lessonIds=['same'])])
     question = dict(id='q1',sourceId='exam',locator=dict(page=1,question=1),lessonIds=['same'],lessonEvidence=[dict(lessonId='same',sourceId='slide',locator=dict(page=1))],type='descriptive',points=1,original=dict(language='en',text='technical fixture',options=[],formula='x² < y & z',figures=[dict(sourceId='figure',locator=dict(page=1),caption=dict(en='Technical figure',fa='شکل آزمون')),dict(sourceId='missing-figure',locator=dict(page=1)),dict(sourceId='private-figure',locator=dict(page=1))]),translation=dict(language='fa',text='fixture',options=[],formula='x² < y',reviewStatus='verified'),officialSolution=dict(status='verified',sourceId='answer',locator=dict(page=1),text='answer en',translation='answer fa',formulas=dict(en='x = 1',fa='x = 1'),figures=[dict(sourceId='answer-figure',locator=dict(page=1))]),educationalExplanation=dict(text=None,origin=None,reviewStatus='pending'),publicationStatus='approved')
     for name,value in [('course.json',manifest),('sources/registry.json',sources),('questions/registry.json',[question])]:
         (root/name).write_text(json.dumps(value),encoding='utf-8')
@@ -71,7 +72,7 @@ def main():
             url=launch('fixture-a');page=context.new_page();open_course(page,url)
             page.locator('#study-note').fill('fixture A');page.locator('#study-status').select_option('complete')
             study_panel=page.locator('[data-study-panel]')
-            study_panel.get_by_role('button',name='ذخیره',exact=True).click()
+            study_panel.get_by_role('button',name='ذخیره',exact=True).press('Enter')
             expect(study_panel.get_by_role('status')).to_have_text('ذخیره شد.')
             saved=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
             assert saved['entries'][0]['note']=='fixture A', 'Initial note was not persisted'
@@ -149,7 +150,7 @@ def main():
             expect(en.locator('.assessment-answer img')).to_have_count(0)
             fa.get_by_role('button',name='جواب').click();expect(fa.locator('.assessment-answer img')).to_have_count(0)
             page.locator('nav a').filter(has_text='آزمون جامع تمرینی').click();panel=page.locator('[data-assessment-panel]')
-            panel.get_by_label('پنهان‌بودن پاسخ تا گزارش نمره').check();panel.get_by_role('button',name='شروع آزمون تمرینی').click()
+            panel.get_by_label('گروه درس آزمون').select_option('fixture-group');panel.get_by_label('پنهان‌بودن پاسخ تا گزارش نمره').check();panel.get_by_role('button',name='شروع آزمون تمرینی').click()
             expect(panel.get_by_label('Your answer')).to_have_value('');expect(panel.get_by_role('button',name='Solution')).to_be_disabled();panel.get_by_label('Your answer').fill('independent attempt')
             attempt_id=panel.get_by_label('نوبت‌های آزمون').input_value();assert attempt_id
             page.reload();expect(panel.get_by_label('نوبت‌های آزمون')).to_be_visible();panel.get_by_label('نوبت‌های آزمون').select_option(attempt_id);panel.get_by_role('button',name='بازگشایی نوبت').click();expect(panel.get_by_label('Your answer')).to_have_value('independent attempt')
