@@ -1,6 +1,8 @@
 // Development preview; start the course-scoped loopback server.
 import {loadCourse} from './course-loader.mjs';
-import {mountShell} from './shell.mjs';
+import {mountShell,routeFor} from './shell.mjs';
+import {createMediaState} from '../media/media-state.mjs';
+import {createMediaLibrary,renderMediaImport} from '../media/media-library.mjs';
 import {createStudyStore} from './study-store.mjs';
 import {renderStudyPanel} from './study-panel.mjs';
 import {renderPdfPanel} from '../media/pdf-panel.mjs';
@@ -32,11 +34,13 @@ try {
   const course = await loadCourse(readJson, id);
   const bank = await loadQuestionBank(course,readJson);
   if (stopped) throw Error('Stopped');
-  let store = null, activity=null, attempts=null, privateStorage=null;
+  let store = null, activity=null, attempts=null, mediaState=null, library=null, privateStorage=null;
   try { privateStorage=window.localStorage; } catch {}
   try { store = createStudyStore(window.localStorage, course.manifest); } catch {}
   try { activity=createActivityStore(window.localStorage,course.manifest,bank); } catch {}
   try { attempts=createAttemptStore(window.localStorage,course,bank); } catch {}
+  try { mediaState=createMediaState(window.localStorage,course);if(!location.hash&&mediaState.lastLesson())history.replaceState(null,'',routeFor(id,mediaState.lastLesson())); } catch {}
+  try { library=createMediaLibrary(window.indexedDB,course); } catch {}
   const themeKey='uni:appearance:v1:'+id,themeButton=document.createElement('button');themeButton.type='button';themeButton.textContent='تغییر پوسته';themeButton.setAttribute('aria-pressed','false');
   const applyTheme=value=>{document.documentElement.dataset.theme=value;themeButton.setAttribute('aria-pressed',String(value==='dark'));};
   try{applyTheme(privateStorage?.getItem(themeKey)==='dark'?'dark':'light');}catch{applyTheme('light');}
@@ -45,8 +49,10 @@ try {
     assessment?.dispose();
     audio?.dispose();
     pdf?.dispose();
-    pdf = renderPdfPanel(root, view, course, base);
-    audio = renderAudioPanel(root, view, course, base, pdf);
+    if(view.lesson)try{mediaState?.visit(view.lesson.id);}catch{}
+    pdf = renderPdfPanel(root, view, course, base,window,mediaState,library);
+    audio = renderAudioPanel(root, view, course, base, pdf,window,mediaState,library);
+    renderMediaImport(root,view,course,library);
     assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);

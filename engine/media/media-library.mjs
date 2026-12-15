@@ -1,0 +1,41 @@
+// Browser-local copies only; never upload, never infer an academic source from a filename.
+import {assertPdf} from './pdf-panel.mjs';
+import {audioType} from './audio-panel.mjs';
+const pdfKinds=['slide','slides','note','notes'],audioKinds=['audio','podcast'];
+const basename=v=>typeof v==='string'?v.split(/[\\/]/).at(-1):null;
+export function localCandidates(course,file){
+  const kind=/\.pdf$/i.test(file.name)?pdfKinds:audioType(file.name,file.type)?audioKinds:[];
+  const order=new Map();for(const [i,l] of course.manifest.lessons.entries())for(const [j,s] of (l.sourceIds??[]).entries())if(!order.has(s))order.set(s,{lesson:l.title.fa,index:i+1,sourceOrder:j+1});
+  return course.sources.filter(s=>kind.includes(s.kind)&&s.reviewStatus!=='rejected'&&order.has(s.id)).map(s=>({id:s.id,title:s.title||s.id,kind:s.kind,...order.get(s.id),exact:[s.assetPath,s.localFilename,s.legacy?.path].some(v=>basename(v)===file.name)})).sort((a,b)=>a.index-b.index||a.sourceOrder-b.sourceOrder);
+}
+export function createMediaLibrary(indexedDB,course){
+  if(!indexedDB)throw Error('Browser media storage unavailable');
+  const cid=course.manifest.id;
+  const db=()=>new Promise((resolve,reject)=>{const req=indexedDB.open('uni-private-media-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Media storage blocked'));});
+  const transaction=async(mode,fn)=>{const connection=await db();try{return await new Promise((resolve,reject)=>{const tx=connection.transaction('files',mode),store=tx.objectStore('files');let result;const request=fn(store);request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Media transaction aborted'));});}finally{connection.close();}};
+  const get=async sid=>{const r=await transaction('readonly',s=>s.get([cid,sid]));return r&&r.file&&typeof r.revision==='string'?r:null;};
+  async function put(sid,file){
+    if(!localCandidates(course,file).some(s=>s.id===sid))throw Error('Incompatible registered source');
+    if(/\.pdf$/i.test(file.name))await assertPdf(file);else if(!audioType(file.name,file.type)||!file.size)throw Error('Invalid audio file');
+    const record={file,revision:'local:'+crypto.randomUUID()};
+    await transaction('readwrite',s=>s.put(record,[cid,sid]));return record;
+  }
+  const remove=sid=>transaction('readwrite',s=>s.delete([cid,sid]));
+  return {get,put,remove};
+}
+export function renderMediaImport(root,view,course,library){
+  if(view.lesson||view.assessment||view.practice)return;
+  const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.mediaImport='';root.querySelector('main').append(panel);
+  const add=(tag,text,parent=panel)=>{const e=doc.createElement(tag);e.textContent=text;parent.append(e);return e;};
+  add('h2','معرفی فایل‌های محلی');add('p','نام فایل‌ها را تغییر ندهید. پیشنهاد فقط از تطابق دقیق نام ثبت‌شده است؛ نقش و ترتیب پیشنهادی را پیش از ثبت تأیید کنید. فایل در همین مرورگر می‌ماند و در Git یا پشتیبان JSON وارد نمی‌شود.');
+  if(!library){add('p','ذخیره فایل در این مرورگر در دسترس نیست.');return;}
+  const input=add('input','');input.type='file';input.multiple=true;input.accept='.pdf,audio/*,.mp3,.m4a,.wav,.ogg,.flac,.webm';input.setAttribute('aria-label','معرفی چند فایل محلی');
+  const rows=add('div','');input.addEventListener('change',()=>{rows.replaceChildren();for(const file of input.files??[]){
+    const row=add('article','',rows);add('h3',file.name,row);const candidates=localCandidates(course,file),exact=candidates.filter(s=>s.exact);
+    const select=add('select','',row);select.setAttribute('aria-label','نقش فایل '+file.name);const blank=add('option','انتخاب منبع ثبت‌شده',select);blank.value='';
+    for(const s of candidates){const o=add('option',s.index+' / '+s.sourceOrder+' · '+s.lesson+' · '+s.kind+' · '+s.title,select);o.value=s.id;}
+    if(exact.length===1)select.value=exact[0].id;
+    const status=add('p',exact.length===1?'پیشنهاد از نام دقیق؛ تأیید شما لازم است.':candidates.length?'تطبیق قطعی نیست؛ منبع را خودتان انتخاب کنید.':'منبع سازگار ثبت نشده؛ فایل منتسب نمی‌شود.',row);
+    const save=add('button','ثبت این فایل در مرورگر',row);save.type='button';save.disabled=!candidates.length;save.addEventListener('click',async()=>{if(!select.value){status.textContent='ابتدا منبع را انتخاب کنید.';return;}save.disabled=true;const sid=select.value;try{if(await library.get(sid)&&!doc.defaultView.confirm('فایل محلی همین منبع جایگزین شود؟'))return;await library.put(sid,file);status.textContent='فایل ثبت شد؛ در درس مرتبط قابل بازگشایی است.';}catch{status.textContent='ثبت فایل انجام نشد؛ فایل اصلی محفوظ است.';}finally{save.disabled=false;}});
+  }});
+}

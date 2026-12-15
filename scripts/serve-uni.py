@@ -14,7 +14,7 @@ COURSE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
 JSON_PATH = re.compile(r'(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.json\Z')
 ASSET_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:pdf|mp3|m4a|wav|ogg|flac|webm)\Z', re.I)
 FIGURE_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:png|jpe?g)\Z', re.I)
-ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs','activity-store.mjs','attempt-store.mjs','personal-panel.mjs','private-backup.mjs','backup-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs')}
+ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs','activity-store.mjs','attempt-store.mjs','personal-panel.mjs','private-backup.mjs','backup-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs','media-state.mjs','media-library.mjs')}
 ENGINE |= {'engine/assessment/question-bank.mjs','engine/assessment/assessment-panel.mjs','engine/import/legacy-activity.mjs'}
 MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg'}
 

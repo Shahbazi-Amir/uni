@@ -58,7 +58,7 @@ def main():
             return url
         def open_course(page,url):
             page.on('pageerror',lambda error:errors.append(str(error)))
-            page.goto(url,timeout=10000)
+            page.goto(url+'#/course/'+url.split('course=')[-1],timeout=10000)
             expect(page.locator('[data-count=lessons]')).to_have_text('1')
             expect(page.get_by_role('button',name='خروج کامل از UNI')).to_be_enabled()
             page.locator('nav a').filter(has_text='same').click()
@@ -167,7 +167,7 @@ def main():
             url=launch('fixture-a');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('fixture A');expect(page.locator('[data-personal-panel]').get_by_label('Personal question response')).to_have_value('personal en');expect(page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer')).to_have_value('official en');page.locator('nav a').filter(has_text='آزمون جامع تمرینی').click();panel=page.locator('[data-assessment-panel]');panel.get_by_label('نوبت‌های آزمون').select_option(attempt_id);panel.get_by_role('button',name='بازگشایی نوبت').click();expect(panel.get_by_label('Your answer')).to_have_value('independent attempt');expect(panel.locator('[data-attempt-status]')).to_contain_text('ثبت نهایی');exit_course(page)
             # External server termination while audio is playing must stop/release the blob.
             page.close();url=launch('fixture-a');page=context.new_page();open_course(page,url)
-            page.wait_for_function('document.querySelector("audio")?.readyState>=2')
+            page.get_by_label('انتخاب پادکست').select_option('track-long');page.wait_for_function('document.querySelector("audio")?.duration===40 && document.querySelector("audio").readyState>=2')
             page.locator('audio').evaluate('a=>{window.interrupted=a;a.play().catch(()=>{})}');page.wait_for_function('interrupted.currentTime>0 && !interrupted.paused')
             process.terminate();assert process.wait(timeout=5)==0
             expect(page.locator('#session-controls [role=status]')).to_contain_text('ارتباط با سرور قطع شد',timeout=12000)
