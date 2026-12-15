@@ -1,0 +1,43 @@
+// L01: migration is a conservative, lossless draft; no fixture may authorize publication.
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {buildMlDraft} from '../engine/import/ml-migration.mjs';
+import {createQuestionBank} from '../engine/assessment/question-bank.mjs';
+function check(ok,label){if(!ok)throw Error(label);}
+function reject(fn,label){let failed=false;try{fn();}catch{failed=true;}check(failed,label);}
+function verifyMigration(html,sha){
+  const d=buildMlDraft(html,sha),data=d.legacyData,bank=createQuestionBank({manifest:d.manifest,sources:d.sources},d.questions);
+  check(bank.size===116&&d.questions.length===116,'Bank size');
+  check(d.manifest.lessons.length===13&&d.manifest.assessments.length===15,'Lesson/group count');
+  check(d.report.references===200&&d.report.broken===0&&d.report.excludedRetained===5,'Reference counts');
+  for(const [id,q] of Object.entries(data.questionBank)){
+    const r=bank.get(id);check(r&&JSON.stringify(r.legacy)===JSON.stringify(q),'Raw question changed: '+id);
+    check(r.original.text===q.enQ&&r.translation.text===q.q,'Question text changed: '+id);
+    check(JSON.stringify(r.original.options)===JSON.stringify(q.enOptions??[])&&JSON.stringify(r.translation.options)===JSON.stringify(q.options??[])&&JSON.stringify(r.original.figures)===JSON.stringify(q.figKeys??[]),'Options/figures changed: '+id);
+    check(r.publicationStatus==='pending'&&r.translation.reviewStatus==='pending'&&r.officialSolution.status==='not_verified'&&r.officialSolution.text==null&&r.officialSolution.translation==null,'Unreviewed content promoted: '+id);
+    check(r.lessonIds.length===0&&r.lessonEvidence.length===0,'Lesson evidence invented: '+id);
+  }
+  for(const g of [...data.officialExams,...data.officialExercises])check(JSON.stringify(bank.forAssessment(g.id).map(q=>q.id))===JSON.stringify(g.realExamQuestions??g.realExQuestions),'Group order changed: '+g.id);
+  for(const l of data.lessons){
+    const id=l.code.toLowerCase(),draft=d.manifest.lessons.find(x=>x.id===id);
+    const expected=[...l.questions.filter(q=>!(d.exclusions[l.id]??[]).includes(q)),...l.uniExerciseLinks.flatMap(g=>g.realExQuestions)];
+    check(JSON.stringify(draft.legacyQuestionIds)===JSON.stringify(expected),'Legacy lesson order changed: '+id);
+    for(const q of expected)check(bank.get(q).legacyLessonIds.includes(id),'Candidate assignment lost: '+q);
+    for(const q of d.exclusions[l.id]??[])check(!draft.legacyQuestionIds.includes(q)&&bank.get(q),'Excluded record lost/promoted: '+q);
+  }
+  check(d.sources.every(s=>s.reviewStatus==='pending'&&s.publicationStatus==='pending'&&s.assetPath==null),'Unreviewed source promoted');
+  check(d.manifest.status==='draft'&&d.manifest.syllabus.length===0&&!d.report.publicationApproved,'Draft was promoted or syllabus invented');
+  reject(()=>buildMlDraft(html,'wrong'),'Changed SHA accepted');
+  reject(()=>buildMlDraft(html.replace('const unconfirmedLessonQuestions = ','const missing = '),sha),'Missing filter accepted');
+  return {questions:bank.size,sources:d.sources.length,groups:d.manifest.assessments.length,legacyRecordsIdentical:true};
+}
+const args=process.argv.slice(2);
+reject(()=>buildMlDraft('','wrong'),'Wrong SHA accepted');
+reject(()=>buildMlDraft('','e71c50bba887bfa636b2ccbccc53523ec4d571d2'),'Missing HTML accepted');
+if(args.length===1&&args[0]==='--negative-only')console.log('L01: 2 negative checks passed; real HTML trial not run');
+else{
+  check(args.length===0,'Usage: node tests/ml-migration.test.mjs [--negative-only]');
+  const bytes=readFileSync(new URL('../courses/machine-learning/index.html',import.meta.url));
+  const sha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+  console.log(verifyMigration(bytes.toString('utf8'),sha));
+}
