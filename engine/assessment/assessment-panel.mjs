@@ -75,7 +75,7 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
   const responses=new Map();
   const report=add('div','',header);report.dataset.scoreReport='';
   const summarize=()=>{report.replaceChildren();for(const lang of ['fa','en']){const r=scoreSummary(course,cards,lang,(id,l)=>responses.get(id+':'+l)?.());const p=add('p',(lang==='fa'?'فارسی':'English')+' · پاسخ / Answered: '+r.answered+'/'+r.total+' · درست / Correct: '+r.correct+'/'+r.keyed+' · امتیاز کلیددار / Keyed points: '+r.pointsEarned+'/'+r.pointsPossible+' · بی‌کلید / Ungraded: '+r.ungraded+' · خطای خواندن / Unreadable: '+r.unreadable+' · خودارزیابی / Self-reviewed: '+r.selfReviewed,report);p.dataset.scoreLang=lang;}};
-  const scoreBtn=add('button','گزارش پاسخ‌ها و نمره',header);scoreBtn.type='button';scoreBtn.addEventListener('click',summarize);
+  const scoreBtn=add('button','گزارش پاسخ‌ها و نمره',header);scoreBtn.type='button';scoreBtn.hidden=true;scoreBtn.addEventListener('click',summarize);
   const clear=()=>{responses.clear();report.replaceChildren();scoreBtn.hidden=true;token++;controller?.abort();controller=null;body.replaceChildren();if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}};
   const available=key=>key==='bilingual'?cards.length>0:files.has(key)||(documents[key]??[]).some(s=>['asset','link'].includes(pdfAccess(s,base).mode));
   const updateButtons=()=>{for(const [key,b] of buttons){b.disabled=!available(key);b.setAttribute('aria-pressed',String(mode===key));}};

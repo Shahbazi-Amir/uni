@@ -49,3 +49,7 @@ const untouched=makeStorage();
 assert.throws(()=>restoreBackup(untouched,invalidStudy,'fixture-a'),/Invalid backup record/);
 assert.equal(untouched.data.size,0);
 console.log('Backup: invalid study identity rejected before any write');
+
+const newStudy={...backup,entries:[{key:study,value:JSON.stringify({schemaVersion:1,courseId:'fixture-a',entries:[{lessonId:'one',status:'complete',note:'primary',extraNotes:['extra']}]})}]};const newDest=makeStorage();restoreBackup(newDest,newStudy,'fixture-a');assert.deepEqual(captureBackup(newDest,'fixture-a'),newStudy);
+const malformed=JSON.parse(newStudy.entries[0].value);malformed.entries[0].extraNotes=[null];assert.throws(()=>validateBackup({...newStudy,entries:[{key:study,value:JSON.stringify(malformed)}]},'fixture-a'));
+console.log('L02D: extra notes backup round trip and invalid notes rejection passed');

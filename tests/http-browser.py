@@ -87,6 +87,7 @@ def main():
             pp.get_by_label('Personal question response').fill('personal en')
             page.locator('[data-assessment-panel] .assessment-language.fa').get_by_label('پاسخ شخصی',exact=True).fill('official fa')
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer').fill('official en')
+            page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Self-assessment').select_option('partial')
             before_reload=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
             assert before_reload==saved, 'Study state changed during assessment/private activity'
             page.get_by_role('button',name='تغییر پوسته').click();assert page.locator('html').get_attribute('data-theme')=='dark'
@@ -108,7 +109,7 @@ def main():
             page.locator('nav a').filter(has_text='exam').click()
             expect(page.locator('audio')).to_have_count(0)
             fa=page.locator('[data-assessment-panel] .assessment-language.fa');en=page.locator('[data-assessment-panel] .assessment-language.en')
-            expect(fa.get_by_label('پاسخ شخصی',exact=True)).to_have_value('official fa');expect(en.get_by_label('Your answer')).to_have_value('official en')
+            expect(fa.get_by_label('پاسخ شخصی',exact=True)).to_have_value('official fa');expect(en.get_by_label('Your answer')).to_have_value('official en');expect(en.get_by_label('Self-assessment')).to_have_value('partial');expect(fa.get_by_label('خودارزیابی پاسخ')).to_have_value('')
             expect(page.locator('[data-personal-panel]')).to_have_count(0)
             expect(en.locator('.assessment-formula').first).to_have_text('x² < y & z')
             expect(fa.locator('.assessment-formula').first).to_have_text('x² < y')

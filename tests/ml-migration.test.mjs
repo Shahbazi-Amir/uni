@@ -17,13 +17,19 @@ function verifyMigration(html,sha){
   check(d.manifest.assessments.filter(a=>a.kind==='exercise'&&a.navigation!=='resource').length===2,'Exercise navigation count');
   check(d.manifest.assessments.filter(a=>a.navigation==='resource'&&a.questionIds.length===0).length===7,'Resource-only groups preserved');
   check(d.report.references===200&&d.report.broken===0&&d.report.excludedRetained===5,'Reference counts');
+  let legacyFormulas=0,legacyQuestionFigures=0,legacySolutionFigures=0;
   for(const [id,q] of Object.entries(data.questionBank)){
     const r=bank.get(id);check(r&&JSON.stringify(r.legacy)===JSON.stringify(q),'Raw question changed: '+id);
     check(r.original.text===q.enQ&&r.translation.text===q.q,'Question text changed: '+id);
     check(JSON.stringify(r.original.options)===JSON.stringify(q.enOptions??[])&&JSON.stringify(r.translation.options)===JSON.stringify(q.options??[])&&JSON.stringify(r.original.figures)===JSON.stringify(q.figKeys??[]),'Options/figures changed: '+id);
+    if(q.formula){legacyFormulas++;check(r.legacy.formula===q.formula,'Legacy formula changed: '+id);}
+    if(q.figKeys?.length){legacyQuestionFigures++;check(JSON.stringify(r.legacy.figKeys)===JSON.stringify(q.figKeys),'Legacy figures changed: '+id);}
+    if(q.solFigKey){legacySolutionFigures++;check(r.legacy.solFigKey===q.solFigKey,'Legacy solution figure changed: '+id);}
     check(r.publicationStatus==='pending'&&r.translation.reviewStatus==='pending'&&r.officialSolution.status==='not_verified'&&r.officialSolution.text==null&&r.officialSolution.translation==null,'Unreviewed content promoted: '+id);
     check(r.lessonIds.length===0&&r.lessonEvidence.length===0,'Lesson evidence invented: '+id);
   }
+  check(legacyFormulas===33,'Frozen formula count changed');
+  console.log('L02C: frozen formula and figure records retained without promoting rights:',{legacyFormulas,legacyQuestionFigures,legacySolutionFigures});
   for(const g of [...data.officialExams,...data.officialExercises])check(JSON.stringify(bank.forAssessment(g.id).map(q=>q.id))===JSON.stringify(g.realExamQuestions??g.realExQuestions),'Group order changed: '+g.id);
   for(const l of data.lessons){
     const id=l.code.toLowerCase(),draft=d.manifest.lessons.find(x=>x.id===id);
