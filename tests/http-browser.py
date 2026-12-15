@@ -89,7 +89,9 @@ def main():
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer').fill('official en')
             before_reload=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
             assert before_reload==saved, 'Study state changed during assessment/private activity'
-            page.reload();expect(page.locator('#study-note')).to_have_value('fixture A')
+            page.get_by_role('button',name='تغییر پوسته').click();assert page.locator('html').get_attribute('data-theme')=='dark'
+            page.reload();expect(page.locator('#study-note')).to_have_value('fixture A');assert page.locator('html').get_attribute('data-theme')=='dark'
+            page.get_by_role('button',name='تغییر پوسته').click();assert page.locator('html').get_attribute('data-theme')=='light'
             expect(pp.get_by_label('پاسخ به سؤال شخصی')).to_have_value('personal fa')
             expect(pp.get_by_label('Personal question response')).to_have_value('personal en')
             pp.get_by_role('button',name='بایگانی سؤال').click()

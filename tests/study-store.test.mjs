@@ -36,3 +36,5 @@ a.save('same',{status:'complete',note:'next edit'},updated);
 assert.equal(a.get('other').note,'different lesson');
 assert.equal(a.get('same').note,'next edit');
 console.log('Study: stale form conflict, explicit retry, different lesson preservation passed');
+
+const baseNote=a.get('same');a.save('same',{status:'complete',note:'primary',extraNotes:['another','<private>']},baseNote);assert.deepEqual(a.listNotes().filter(n=>n.lessonId==='same').map(n=>n.note),['primary','another','<private>']);assert.throws(()=>a.save('same',{status:'complete',note:'bad',extraNotes:[null]}));a.save('same',{status:'complete',note:'edited'});assert.deepEqual(a.get('same').extraNotes,['another','<private>']);assert.equal(b.listNotes().length,0);console.log('L02D: multiple notes, existing note compatibility and isolation passed');

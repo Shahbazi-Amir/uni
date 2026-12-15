@@ -2,7 +2,7 @@
 import {captureBackup,validateBackup,inspectRestore,restoreBackup} from './private-backup.mjs';
 import {inspectLegacyBackup} from '../import/legacy-activity.mjs';
 export function renderBackupPanel(root,view,storage,manifest,bank){
-  if(view.lesson||view.assessment)return;
+  if(view.lesson||view.assessment||view.practice)return;
   const doc=root.ownerDocument,panel=doc.createElement('section');
   panel.className='card';panel.dataset.backupPanel='';root.querySelector('main').append(panel);
   const add=(tag,text,parent=panel)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el;};

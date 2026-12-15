@@ -6,7 +6,7 @@ export function createStudyStore(storage, manifest) {
   const ids = new Set(manifest.lessons.map(l => l.id));
   const key = 'uni:study:v1:' + manifest.id;
   const empty = () => ({schemaVersion:1,courseId:manifest.id,entries:[]});
-  const validEntry = e => e && validId(e.lessonId) && statuses.includes(e.status) && typeof e.note === 'string';
+  const validEntry = e => e && validId(e.lessonId) && statuses.includes(e.status) && typeof e.note === 'string' && (e.extraNotes===undefined || Array.isArray(e.extraNotes)&&e.extraNotes.every(n=>typeof n==='string'&&n.trim()));
   function read() {
     const raw = storage.getItem(key);
     if (raw === null) return empty();
@@ -21,14 +21,15 @@ export function createStudyStore(storage, manifest) {
     if (!ids.has(lessonId)) throw Error('Unknown lesson');
     return read().entries.find(e => e.lessonId === lessonId) || {lessonId,status:'not-started',note:''};
   }
-  function save(lessonId, {status,note}, expected) {
+  function save(lessonId, {status,note,extraNotes}, expected) {
     if (!ids.has(lessonId)) throw Error('Unknown lesson');
-    const entry = {lessonId,status,note};
+    const entry = {lessonId,status,note,...(extraNotes===undefined?{}:{extraNotes})};
     if (!validEntry(entry)) throw Error('Invalid study entry');
     const state = read();
     const prior = state.entries.find(e => e.lessonId === lessonId) || {lessonId,status:'not-started',note:''};
-    if (expected !== undefined && (!validEntry(expected) || expected.lessonId !== lessonId || expected.status !== prior.status || expected.note !== prior.note))
+    if (expected !== undefined && (!validEntry(expected) || expected.lessonId !== lessonId || expected.status !== prior.status || expected.note !== prior.note || JSON.stringify(expected.extraNotes??[])!==JSON.stringify(prior.extraNotes??[])))
       throw Error('Study state changed; original retained');
+    if(extraNotes===undefined&&prior.extraNotes!==undefined)entry.extraNotes=[...prior.extraNotes];
     state.entries = [...state.entries.filter(e => e.lessonId !== lessonId),entry];
     storage.setItem(key,JSON.stringify(state));
     return entry;
@@ -39,5 +40,6 @@ export function createStudyStore(storage, manifest) {
     const inProgress = entries.filter(e => e.status === 'in-progress').length;
     return {total:ids.size,complete,inProgress,notStarted:ids.size-complete-inProgress};
   }
-  return {key,get,save,progress};
+  function listNotes(){return manifest.lessons.flatMap(l=>{const e=get(l.id);return [e.note,...(e.extraNotes??[])].filter(n=>n.trim()).map(note=>({lessonId:l.id,title:l.title?.fa??l.id,note}));});}
+  return {key,get,save,progress,listNotes};
 }

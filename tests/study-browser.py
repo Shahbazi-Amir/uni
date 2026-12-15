@@ -50,5 +50,11 @@ window.mountCourse = id => {
     expect(page.locator('#study-note')).to_have_value('unsaved draft')
     page.evaluate("mountCourse('fixture-a')")
     expect(page.locator('#study-note')).to_have_value('newer note')
+    study.get_by_role('button',name='افزودن یادداشت').click();study.locator('[data-extra-notes] textarea').fill('<img> extra')
+    study.get_by_role('button',name='ذخیره',exact=True).click();expect(study.get_by_role('status')).to_have_text('ذخیره شد.')
+    page.locator('nav a').filter(has_text='داشبورد').click();expect(study.locator('[data-all-notes]')).to_contain_text('<img> extra');assert study.locator('img').count()==0
+    study.get_by_label('جست‌وجوی یادداشت‌ها').fill('extra');expect(study.locator('[data-all-notes]')).not_to_contain_text('newer note')
+    with page.expect_download() as info:study.get_by_role('button',name='دریافت همه یادداشت‌ها').click()
+    exported=info.value.path().read_text(encoding='utf8');assert 'newer note' in exported and '<img> extra' in exported
     browser.close()
 print('C04 Chromium study panel: save, progress, course isolation, remount and safe text passed.')

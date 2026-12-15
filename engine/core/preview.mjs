@@ -35,6 +35,10 @@ try {
   try { privateStorage=window.localStorage; } catch {}
   try { store = createStudyStore(window.localStorage, course.manifest); } catch {}
   try { activity=createActivityStore(window.localStorage,course.manifest,bank); } catch {}
+  const themeKey='uni:appearance:v1:'+id,themeButton=document.createElement('button');themeButton.type='button';themeButton.textContent='تغییر پوسته';themeButton.setAttribute('aria-pressed','false');
+  const applyTheme=value=>{document.documentElement.dataset.theme=value;themeButton.setAttribute('aria-pressed',String(value==='dark'));};
+  try{applyTheme(privateStorage?.getItem(themeKey)==='dark'?'dark':'light');}catch{applyTheme('light');}
+  themeButton.addEventListener('click',()=>{const value=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(value);try{privateStorage?.setItem(themeKey,value);}catch{}});document.querySelector('#session-controls').append(themeButton);
   const mount = () => mountShell(root, course, window, (root, view) => {
     assessment?.dispose();
     audio?.dispose();
