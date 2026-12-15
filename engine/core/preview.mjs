@@ -1,6 +1,8 @@
 // Development-only preview; serve repository root on loopback HTTP.
 import {loadCourse} from './course-loader.mjs';
 import {mountShell} from './shell.mjs';
+import {createStudyStore} from './study-store.mjs';
+import {renderStudyPanel} from './study-panel.mjs';
 const root = document.querySelector('#app');
 try {
   const id = new URL(location.href).searchParams.get('course');
@@ -13,7 +15,9 @@ try {
     if (!response.ok) throw Error('HTTP ' + response.status);
     return response.json();
   }, id);
-  mountShell(root, course);
+  let store = null;
+  try { store = createStudyStore(window.localStorage, course.manifest); } catch {}
+  mountShell(root, course, window, (root, view) => renderStudyPanel(root, view, store));
 } catch (error) {
   root.textContent = 'بارگذاری درس ناموفق بود. ' + error.message;
   root.setAttribute('role','alert');

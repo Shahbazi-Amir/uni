@@ -19,11 +19,12 @@ export function renderShell(course, hash = '') {
     `<section class="card"><h2>داشبورد</h2><p>تعداد درس‌ها: <strong data-count="lessons">${v.lessons.length}</strong> · منابع ثبت‌شده: <strong data-count="sources">${v.sourceCount}</strong></p>${v.lessons.length?'': '<p>هنوز درسی در فهرست ثبت نشده است.</p>'}${v.status==='draft'?'<p role="status">پیش‌نویس؛ محتوای تأییدشده برای انتشار نیست.</p>':''}</section>`;
   return `<div class="app"><aside class="sidebar"><header><h1>${title(v.title)}</h1></header><nav aria-label="ناوبری درس">${link(routeFor(v.courseId),'داشبورد',!v.lesson)}<details open><summary>درس‌ها</summary>${nav}</details></nav></aside><main id="main-area" tabindex="-1">${content}</main></div>`;
 }
-export function mountShell(root, course, browser = window) {
+export function mountShell(root, course, browser = window, onDraw = () => {}) {
   const draw = () => {
     const view = getView(course, browser.location.hash);
     if (browser.location.hash !== view.route) browser.history.replaceState(null, '', view.route);
     root.innerHTML = renderShell(course, view.route);
+    onDraw(root, view);
   };
   browser.addEventListener('hashchange', draw);
   draw();

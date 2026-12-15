@@ -1,0 +1,40 @@
+// C04: versioned, course-scoped study state; never modifies course data.
+const statuses = ['not-started','in-progress','complete'];
+const validId = id => typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
+export function createStudyStore(storage, manifest) {
+  if (!validId(manifest.id) || !Array.isArray(manifest.lessons)) throw Error('Invalid course');
+  const ids = new Set(manifest.lessons.map(l => l.id));
+  const key = 'uni:study:v1:' + manifest.id;
+  const empty = () => ({schemaVersion:1,courseId:manifest.id,entries:[]});
+  const validEntry = e => e && validId(e.lessonId) && statuses.includes(e.status) && typeof e.note === 'string';
+  function read() {
+    const raw = storage.getItem(key);
+    if (raw === null) return empty();
+    let state;
+    try { state = JSON.parse(raw); } catch { throw Error('Invalid stored study state; original retained'); }
+    if (!state || state.schemaVersion !== 1 || state.courseId !== manifest.id || !Array.isArray(state.entries) ||
+        !state.entries.every(validEntry) || new Set(state.entries.map(e => e.lessonId)).size !== state.entries.length)
+      throw Error('Invalid stored study state; original retained');
+    return state;
+  }
+  function get(lessonId) {
+    if (!ids.has(lessonId)) throw Error('Unknown lesson');
+    return read().entries.find(e => e.lessonId === lessonId) || {lessonId,status:'not-started',note:''};
+  }
+  function save(lessonId, {status,note}) {
+    if (!ids.has(lessonId)) throw Error('Unknown lesson');
+    const entry = {lessonId,status,note};
+    if (!validEntry(entry)) throw Error('Invalid study entry');
+    const state = read();
+    state.entries = [...state.entries.filter(e => e.lessonId !== lessonId),entry];
+    storage.setItem(key,JSON.stringify(state));
+    return entry;
+  }
+  function progress() {
+    const entries = read().entries.filter(e => ids.has(e.lessonId));
+    const complete = entries.filter(e => e.status === 'complete').length;
+    const inProgress = entries.filter(e => e.status === 'in-progress').length;
+    return {total:ids.size,complete,inProgress,notStarted:ids.size-complete-inProgress};
+  }
+  return {key,get,save,progress};
+}
