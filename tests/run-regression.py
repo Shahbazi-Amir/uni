@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-NODE = ('manifest', 'course-loader', 'shell', 'study-store', 'activity-store', 'attempt-store', 'private-backup', 'legacy-activity', 'pdf-panel', 'audio-panel', 'media-state', 'course-intake', 'private-assessment-intake', 'resources-video', 'question-bank', 'assessment-panel', 'course-import')
+NODE = ('manifest', 'course-loader', 'shell', 'study-store', 'activity-store', 'attempt-store', 'private-backup', 'legacy-activity', 'pdf-panel', 'audio-panel', 'media-state', 'course-intake', 'private-assessment-intake', 'resources-video', 'course-transfer', 'question-bank', 'assessment-panel', 'course-import')
 BROWSER = ('shell-browser', 'study-browser', 'pdf-browser', 'audio-browser', 'exit-browser', 'assessment-browser')
 
 

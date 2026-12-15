@@ -10,6 +10,7 @@ export function localCandidates(course,file){
   const kind=/\.pdf$/i.test(file.name)?pdfKinds:videoType(file.name,file.type)?['video']:audioType(file.name,file.type)?audioKinds:[];
   const order=new Map();for(const [i,l] of course.manifest.lessons.entries())for(const [j,s] of (l.sourceIds??[]).entries())if(!order.has(s))order.set(s,{lesson:l.title.fa,index:i+1,sourceOrder:j+1});
   for(const [i,a] of (course.manifest.assessments??[]).entries())for(const sid of [a.sourceId,a.solutionSourceId,a.legacySolutionSourceId].filter(Boolean))if(!order.has(sid))order.set(sid,{lesson:a.navigationTitle||a.id,index:course.manifest.lessons.length+i+1,sourceOrder:1});
+  if(course.privateLocal===true&&course.manifest.id.startsWith('local-'))for(const [i,s] of course.sources.entries())if(s.localFilename&&s.localRole!=='link'&&!order.has(s.id))order.set(s.id,{lesson:'منبع مستقل',index:course.manifest.lessons.length+(course.manifest.assessments??[]).length+i+1,sourceOrder:1});
   return course.sources.filter(s=>kind.includes(s.kind)&&s.reviewStatus!=='rejected'&&order.has(s.id)).map(s=>({id:s.id,title:s.title||s.id,kind:s.kind,...order.get(s.id),exact:[s.assetPath,s.localFilename,s.legacy?.path,s.legacy?.file,course.mlReview?urlFilename(s.url):null].some(v=>basename(v)===file.name)})).sort((a,b)=>a.index-b.index||a.sourceOrder-b.sourceOrder);
 }
 export function openMediaDB(indexedDB){

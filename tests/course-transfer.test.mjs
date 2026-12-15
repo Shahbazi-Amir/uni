@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {buildLocalDraft} from '../engine/media/course-intake.mjs';
+import {localCandidates} from '../engine/media/media-library.mjs';
+import {validateCourseTransfer,unboundPositions} from '../engine/core/course-transfer.mjs';
+const record=buildLocalDraft('local-fixture','fixture',[{id:'slide',name:'slides.pdf',lesson:'One',role:'slide',pageCount:2,order:1},{id:'key',name:'standalone-solutions.pdf',lesson:'One',role:'solution',pageCount:1,order:2}]);
+const files=[{sourceId:'slide',revision:'local:rev',fingerprint:{name:'slides.pdf',size:10,sha256:'a'.repeat(64)}},{sourceId:'key',revision:'local:key',fingerprint:{name:'standalone-solutions.pdf',size:20,sha256:'b'.repeat(64)}}];
+const activity={format:'uni-private-backup',schemaVersion:1,courseId:'local-fixture',entries:[{key:'uni:media:v1:local-fixture',value:JSON.stringify({schemaVersion:1,courseId:'local-fixture',lastLesson:'lesson-1',entries:[{lessonId:'lesson-1',pdfId:'slide',pdfRevision:'local:temporary',pdfPage:2,audioId:null,audioRevision:null,audioSeconds:0,audioRate:1}]})}]};
+const backup={format:'uni-course-transfer',schemaVersion:1,courseId:'local-fixture',record,files,activity};
+assert.equal(localCandidates({...record,privateLocal:true},{name:'standalone-solutions.pdf',type:'application/pdf'}).filter(x=>x.exact)[0].id,'key');
+assert.deepEqual(validateCourseTransfer(backup),backup);assert.equal(unboundPositions(backup),1);
+const valid=structuredClone(backup),d=JSON.parse(valid.activity.entries[0].value);d.entries[0].pdfRevision='local:rev';valid.activity.entries[0].value=JSON.stringify(d);assert.equal(unboundPositions(valid),0);
+const bad=structuredClone(backup);bad.files[1].sourceId='not-registered';assert.throws(()=>validateCourseTransfer(bad));console.log('Transfer: unattached source preserved, invalid binding rejected and temporary media position reported');
