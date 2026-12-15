@@ -20,6 +20,25 @@ export function gradeSelection(key,selection){
   if(!Array.isArray(key)||!key.length||!Array.isArray(selection)||!selection.length)return null;
   const chosen=new Set(selection);return chosen.size===selection.length&&chosen.size===key.length&&key.every(i=>chosen.has(i));
 }
+export function practiceQuestions(course,bank,lessonIds){
+  const selected=new Set(lessonIds);
+  return bilingualQuestions(course,bank.all().filter(q=>q.lessonIds.some(id=>selected.has(id))));
+}
+export function scoreSummary(course,records,lang,read){
+  const result={total:0,answered:0,keyed:0,correct:0,incorrect:0,unansweredKeyed:0,ungraded:0,unreadable:0,pointsEarned:0,pointsPossible:0,selfReviewed:0};
+  for(const q of bilingualQuestions(course,records)){
+    result.total++;let response;
+    try{response=read(q.id,lang);if(!response)throw Error('Missing response');}catch{result.unreadable++;continue;}
+    if(response.selection.length||response.text.trim())result.answered++;
+    if(q.type==='descriptive'&&response.selfGrade)result.selfReviewed++;
+    const key=officialOptionKey(course,q,lang);
+    if(!key){result.ungraded++;continue;}
+    result.keyed++;const grade=gradeSelection(key,response.selection);
+    if(grade===null)result.unansweredKeyed++;else if(grade)result.correct++;else result.incorrect++;
+    if(Number.isFinite(q.points)&&q.points>=0){result.pointsPossible+=q.points;if(grade===true)result.pointsEarned+=q.points;}
+  }
+  return result;
+}
 export function figureAccess(course,q,ref,base,solution=false){
   if(!bilingualQuestions(course,[q]).length)return null;
   const parentId=solution?q.officialSolution.sourceId:q.sourceId;
@@ -43,17 +62,21 @@ export function assessmentDocuments(course,assessment,records){
   return {original:original?.reviewStatus==='rejected'?[]:original?[original]:[],solution:solutions};
 }
 export function renderAssessment(root,view,course,bank,base,env=window,activity=null){
-  const group=view.assessment,lesson=view.lesson;
-  if(!group&&!lesson)return {dispose(){}};
+  const group=view.assessment,lesson=view.lesson,practice=view.practice===true;
+  if(!group&&!lesson&&!practice)return {dispose(){}};
   const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.assessmentPanel='';panel.style.marginTop='12px';root.querySelector('main').append(panel);
   const add=(tag,text,parent=panel)=>{const e=doc.createElement(tag);e.textContent=text;parent.append(e);return e;};
-  const all=group?bank.forAssessment(group.id):bank.forLesson(lesson.id),cards=bilingualQuestions(course,all);
-  const header=add('header','');add('h2',group?(source(course,group.sourceId)?.title||group.id):'سؤال‌های مرتبط',header);
+  let all=group?bank.forAssessment(group.id):lesson?bank.forLesson(lesson.id):[],cards=bilingualQuestions(course,all);
+  const header=add('header','');add('h2',group?(source(course,group.sourceId)?.title||group.id):practice?'آزمون جامع تمرینی':'سؤال‌های مرتبط',header);
   const count=add('p','تعداد سؤال‌های ثبت‌شده: '+all.length+' · کارت دوزبانهٔ قابل نمایش: '+cards.length,header);count.dataset.questionCount='';
   const modes=add('div','',header);modes.className='assessment-modes';
   const body=add('div','');let token=0,controller=null,objectUrl=null,disposed=false,mode=null;
   const files=new Map(),buttons=new Map(),documents=group?assessmentDocuments(course,group,all):{};
-  const clear=()=>{token++;controller?.abort();controller=null;body.replaceChildren();if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}};
+  const responses=new Map();
+  const report=add('div','',header);report.dataset.scoreReport='';
+  const summarize=()=>{report.replaceChildren();for(const lang of ['fa','en']){const r=scoreSummary(course,cards,lang,(id,l)=>responses.get(id+':'+l)?.());const p=add('p',(lang==='fa'?'فارسی':'English')+' · پاسخ / Answered: '+r.answered+'/'+r.total+' · درست / Correct: '+r.correct+'/'+r.keyed+' · امتیاز کلیددار / Keyed points: '+r.pointsEarned+'/'+r.pointsPossible+' · بی‌کلید / Ungraded: '+r.ungraded+' · خطای خواندن / Unreadable: '+r.unreadable+' · خودارزیابی / Self-reviewed: '+r.selfReviewed,report);p.dataset.scoreLang=lang;}};
+  const scoreBtn=add('button','گزارش پاسخ‌ها و نمره',header);scoreBtn.type='button';scoreBtn.addEventListener('click',summarize);
+  const clear=()=>{responses.clear();report.replaceChildren();scoreBtn.hidden=true;token++;controller?.abort();controller=null;body.replaceChildren();if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}};
   const available=key=>key==='bilingual'?cards.length>0:files.has(key)||(documents[key]??[]).some(s=>['asset','link'].includes(pdfAccess(s,base).mode));
   const updateButtons=()=>{for(const [key,b] of buttons){b.disabled=!available(key);b.setAttribute('aria-pressed',String(mode===key));}};
   const provenance=q=>{const s=source(course,q.sourceId);return [s?.title,s?.institution,s?.year,s?.term,q.locator.question!=null?'Q '+q.locator.question:null,q.locator.page!=null?'p '+q.locator.page:null,q.points!=null?q.points+' pts':null].filter(v=>v!=null&&v!=='').join(' · ');};
@@ -73,6 +96,7 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
     }
   };
   const renderCards=()=>{
+    scoreBtn.hidden=!cards.length;
     if(!cards.length)add('p','کارت دوزبانهٔ تأییدشده موجود نیست.',body);
     for(const q of cards){
       const card=add('article','',body);card.className='assessment-question';card.dataset.question=q.id;
@@ -84,18 +108,26 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
         addFormula(content.formula,box);
         addFigures(q,q.original.figures,lang,box);
         const labels=content.options.map(optionText),key=officialOptionKey(course,q,lang),selected=new Set(),opts=[];
-        let savedText='',readOk=true;
+        let savedText='',selfGrade,readOk=true;
         const status=add('small','',box);status.setAttribute('role','status');status.dataset.answerStorage='';
-        try{if(activity){const saved=activity.getAnswer(q.id,lang);saved.selection.forEach(i=>selected.add(i));savedText=saved.text;}else status.textContent=lang==='fa'?'پاسخ فقط در این نما می‌ماند.':'Response is temporary.';}catch{readOk=false;status.textContent=lang==='fa'?'خواندن پاسخ ذخیره‌شده ناموفق بود؛ دادهٔ قبلی محفوظ است.':'Saved response unreadable; original retained.';}
-        const persist=()=>{if(!activity||!readOk)return;try{activity.saveAnswer(q.id,lang,{selection:[...selected],text:savedText});status.textContent=lang==='fa'?'ذخیره شد.':'Saved.';}catch{status.textContent=lang==='fa'?'ذخیره نشد؛ پاسخ را نگه دارید.':'Not saved; retain your response.';}};
+        try{if(activity){const saved=activity.getAnswer(q.id,lang);saved.selection.forEach(i=>selected.add(i));savedText=saved.text;selfGrade=saved.selfGrade;}else status.textContent=lang==='fa'?'پاسخ فقط در این نما می‌ماند.':'Response is temporary.';}catch{readOk=false;status.textContent=lang==='fa'?'خواندن پاسخ ذخیره‌شده ناموفق بود؛ دادهٔ قبلی محفوظ است.':'Saved response unreadable; original retained.';}
+        const current=()=>({selection:[...selected],text:savedText,...(selfGrade===undefined?{}:{selfGrade})});
+        responses.set(q.id+':'+lang,()=>{if(!readOk)throw Error('Unreadable');return current();});
+        const persist=()=>{report.replaceChildren();if(!activity)return true;if(!readOk)return false;try{activity.saveAnswer(q.id,lang,current());status.textContent=lang==='fa'?'ذخیره شد.':'Saved.';return true;}catch{status.textContent=lang==='fa'?'ذخیره نشد؛ پاسخ را نگه دارید.':'Not saved; retain your response.';return false;}};
         if(labels.length){
           if(choiceTypes.includes(q.type)&&labels.every(v=>v!==null)){
             const list=add('div','',box);list.className='assessment-options';list.setAttribute('role','group');list.setAttribute('aria-label',lang==='fa'?'گزینه‌ها':'Options');
             labels.forEach((v,i)=>{const b=add('button',v,list);b.type='button';b.className='assessment-option';b.setAttribute('aria-pressed',String(selected.has(i)));opts.push(b);b.addEventListener('click',()=>{const had=selected.has(i);if(q.type!=='multi')selected.clear();if(had)selected.delete(i);else selected.add(i);persist();refresh();});});
           }else{const list=add('ul','',box);for(const v of labels)if(v!==null)add('li',v,list);}
         }else if(q.type==='descriptive'){
-          const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';entry.value=savedText;entry.addEventListener('input',()=>{savedText=entry.value;persist();});
+          const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';entry.value=savedText;
+          const self=add('select','',box);self.setAttribute('aria-label',lang==='fa'?'خودارزیابی پاسخ':'Self-assessment');
+          for(const [value,fa,en] of [['','ارزیابی نشده','Not reviewed'],['good','درست','Good'],['partial','ناقص','Partial'],['poor','نیازمند بازبینی','Needs review']]){const opt=add('option',lang==='fa'?fa:en,self);opt.value=value;}self.value=selfGrade??'';self.disabled=!savedText.trim()||!readOk;
+          self.addEventListener('change',()=>{selfGrade=self.value||undefined;persist();});
+          entry.addEventListener('input',()=>{savedText=entry.value;selfGrade=undefined;self.value='';self.disabled=!savedText.trim()||!readOk;persist();});
+          if(practice){const reset=add('button',lang==='fa'?'پاک‌کردن این پاسخ':'Clear this response',box);reset.type='button';reset.addEventListener('click',()=>{if(!readOk||!doc.defaultView.confirm(lang==='fa'?'فقط این پاسخ پاک شود؟':'Clear only this response?'))return;const old=savedText,oldGrade=selfGrade;savedText='';selfGrade=undefined;if(persist()){entry.value='';self.value='';self.disabled=true;}else{savedText=old;selfGrade=oldGrade;}});}
         }
+        if(practice&&opts.length){const reset=add('button',lang==='fa'?'پاک‌کردن این پاسخ':'Clear this response',box);reset.type='button';reset.addEventListener('click',()=>{if(!readOk||!doc.defaultView.confirm(lang==='fa'?'فقط این پاسخ پاک شود؟':'Clear only this response?'))return;const old=[...selected];selected.clear();if(!persist())old.forEach(i=>selected.add(i));refresh();});}
         const answer=answerText(course,q,lang),toggle=add('button',lang==='fa'?'جواب':'Solution',box);toggle.type='button';toggle.setAttribute('aria-expanded','false');const sol=q.officialSolution,solutionApproved=sol.status==='verified'&&panelApproved(source(course,sol.sourceId));
         const formula=solutionApproved?sol.formulas?.[lang]:null,figures=solutionApproved?(sol.figures??[]):[];
         toggle.disabled=answer===null&&key===null&&!nonblank(formula)&&!figures.length;
@@ -129,6 +161,10 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
     for(const [key,label] of [['original','اصل انگلیسی'],['solution','پاسخ‌نامهٔ اصلی'],['bilingual','نسخهٔ دوزبانه']]){const b=add('button',label,modes);b.type='button';b.dataset.mode=key;buttons.set(key,b);b.addEventListener('click',()=>choose(key));}
     for(const [key,label] of [['original','معرفی PDF صورت سؤال'],['solution','معرفی PDF پاسخ‌نامه']]){const wrap=add('label',label,header),input=add('input','',wrap);input.type='file';input.accept='.pdf,application/pdf';input.setAttribute('aria-label',label);const status=add('span','',wrap);let version=0;input.addEventListener('change',async()=>{const v=++version,f=input.files?.[0];files.delete(key);updateButtons();if(mode===key)clear();status.textContent='';if(!f)return;try{if(!/\.pdf$/i.test(f.name))throw Error('extension');await assertPdf(f);if(disposed||v!==version)return;files.set(key,f);status.textContent='فایل محلی آماده است.';updateButtons();choose(key);}catch{if(!disposed&&v===version){status.textContent='فایل PDF معتبر نیست.';updateButtons();}}});}
     updateButtons();const initial=['bilingual','original','solution'].find(available);if(initial)choose(initial);else add('p','محتوای قابل نمایش ثبت نشده است.',body);
+  }else if(practice){
+    scoreBtn.hidden=true;const picker=add('fieldset','',header);add('legend','انتخاب درس‌ها',picker);const checks=[];
+    for(const l of course.manifest.lessons){const label=add('label','',picker);label.style.display='block';const input=add('input','',label);input.type='checkbox';input.value=l.id;input.checked=true;add('span',l.title.fa+' / '+l.title.en,label);checks.push(input);}
+    const start=add('button','شروع آزمون تمرینی',picker);start.type='button';start.addEventListener('click',()=>{clear();all=practiceQuestions(course,bank,checks.filter(x=>x.checked).map(x=>x.value));cards=all;count.textContent='سؤال‌های مجاز منتخب: '+cards.length;renderCards();});
   }else renderCards();
   return {dispose(){disposed=true;clear();files.clear();panel.remove();}};
 }

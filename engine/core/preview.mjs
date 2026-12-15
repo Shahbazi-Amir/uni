@@ -44,7 +44,7 @@ try {
     assessment = renderAssessment(root,view,course,bank,base,window,activity);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);
-    if (!view.assessment) renderStudyPanel(root, view, store);
+    if (!view.assessment&&!view.practice) renderStudyPanel(root, view, store);
   });
   unmount = mount();
   window.addEventListener('pagehide', release);

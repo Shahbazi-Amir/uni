@@ -6,9 +6,9 @@ const langOk=v=>v==='fa'||v==='en';
 const choiceTypes=['mcq','multi','tf'];
 const nonempty=v=>string(v)&&v.trim().length>0;
 const emptyResponse=()=>({selection:[],text:''});
-export const validResponse=r=>object(r)&&Array.isArray(r.selection)&&new Set(r.selection).size===r.selection.length&&r.selection.every(i=>Number.isSafeInteger(i)&&i>=0)&&string(r.text);
+export const validResponse=r=>object(r)&&Array.isArray(r.selection)&&new Set(r.selection).size===r.selection.length&&r.selection.every(i=>Number.isSafeInteger(i)&&i>=0)&&string(r.text)&&(r.selfGrade===undefined||['good','partial','poor'].includes(r.selfGrade));
 export function responseFits(r,type,options){
-  return validResponse(r)&&r.selection.every(i=>i<options.length)&&
+  return validResponse(r)&&(r.selfGrade===undefined||(type==='descriptive'&&r.text.trim().length>0))&&r.selection.every(i=>i<options.length)&&
     (choiceTypes.includes(type)?r.text===''&&(type==='multi'||r.selection.length<=1):r.selection.length===0&&(type==='descriptive'||r.text===''));
 }
 export const personalValid=q=>object(q)&&token(q.id)&&['mcq','descriptive'].includes(q.type)&&nonempty(q.fa)&&string(q.en)&&string(q.source)&&string(q.answerFa)&&string(q.answerEn)&&Array.isArray(q.options)&&
@@ -67,7 +67,7 @@ export function createActivityStore(storage,manifest,bank,makeId=()=>crypto.rand
     if(!responseFits(response,c.q.type,c.content.options))throw Error('Invalid answer');
     const prior=storedResponse(c);
     if(prior&&!responseFits(prior,c.q.type,c.content.options))throw Error('Invalid stored answer; original retained');
-    c.state.revisions=[...c.state.revisions.filter(r=>r.signature!==c.signature),{signature:c.signature,response:{selection:[...response.selection],text:response.text}}];
+    c.state.revisions=[...c.state.revisions.filter(r=>r.signature!==c.signature),{signature:c.signature,response:{selection:[...response.selection],text:response.text,...(response.selfGrade===undefined?{}:{selfGrade:response.selfGrade})}}];
     write(c.key,c.state);
   }
   function personalContext(lessonId){

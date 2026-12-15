@@ -38,6 +38,8 @@ let panel;mountShell(document.querySelector('#app'),course,window,(root,view)=>{
     expect(mfa.get_by_role('button',name='جواب')).to_be_disabled();mfa.locator('.assessment-option').nth(0).click();expect(mfa.locator('.assessment-option').nth(0)).to_have_attribute('aria-pressed','true')
     men.locator('.assessment-option').nth(0).click();men.get_by_role('button',name='Solution').click();expect(men.locator('[data-grade]')).to_have_text('Incorrect');men.locator('.assessment-option').nth(2).click();expect(men.locator('[data-grade]')).to_have_text('Correct');men.locator('.assessment-option').nth(1).click();expect(men.locator('[data-grade]')).to_have_text('Incorrect')
     desc=panel.locator('[data-question=q4]');desc.get_by_label('Your answer').fill('fixture');expect(desc.get_by_label('پاسخ شخصی')).to_have_value('');expect(desc.get_by_role('button',name='Solution')).to_be_disabled()
+    desc.get_by_label('Self-assessment').select_option('partial');expect(desc.get_by_label('خودارزیابی پاسخ')).to_have_value('')
+    panel.get_by_role('button',name='گزارش پاسخ‌ها و نمره').click();expect(panel.locator('[data-score-lang=en]')).to_contain_text('Self-reviewed: 1')
     expect(card.locator('details summary')).to_have_text('توضیح آموزشی (غیررسمی)');assert panel.locator('iframe').count()==0
     panel.locator('[data-mode=original]').click();expect(panel.get_by_role('link',name='باز کردن منبع اصلی')).to_have_attribute('href','https://example.invalid/exam');panel.locator('[data-mode=bilingual]').click()
     original=panel.get_by_label('معرفی PDF صورت سؤال');solution=panel.get_by_label('معرفی PDF پاسخ‌نامه');original.set_input_files(dict(name='fake.pdf',mimeType='application/pdf',buffer=b'bad'));expect(panel.get_by_text('فایل PDF معتبر نیست.')).to_be_visible();expect(panel.locator('[data-mode=original]')).to_be_enabled()
@@ -45,6 +47,10 @@ let panel;mountShell(document.querySelector('#app'),course,window,(root,view)=>{
     solution.set_input_files(dict(name='solution.pdf',mimeType='application/pdf',buffer=buf.getvalue()));expect(panel.locator('[data-mode=solution]')).to_have_attribute('aria-pressed','true');expect(panel.locator('iframe')).to_have_count(1);assert url in page.evaluate('revoked')
     page.locator('nav a').filter(has_text='lesson').click();expect(panel.locator('[data-question]')).to_have_count(1);expect(panel.locator('[data-mode]')).to_have_count(0);assert panel.locator('iframe').count()==0
     page.locator('nav a').filter(has_text='exercise').click();expect(panel.locator('[data-mode=bilingual]')).to_be_disabled();expect(panel.locator('[data-mode=original]')).to_be_disabled();expect(panel.locator('[data-mode=solution]')).to_be_disabled();expect(panel.locator('[data-question]')).to_have_count(0)
+    page.locator('nav a').filter(has_text='آزمون جامع تمرینی').click();expect(panel.get_by_role('button',name='شروع آزمون تمرینی')).to_be_visible()
+    panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.locator('[data-question]')).to_have_count(1)
+    en=panel.locator('.assessment-language.en');en.locator('.assessment-option').nth(1).click();page.once('dialog',lambda dialog:dialog.accept());en.get_by_role('button',name='Clear this response').click();expect(en.locator('.assessment-option').nth(1)).to_have_attribute('aria-pressed','false')
+    panel.locator('input[type=checkbox]').uncheck();panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.locator('[data-question]')).to_have_count(0)
     assert not errors,errors
     browser.close()
 print('A02 Chromium: three modes, local PDF validation/cleanup, two languages/independent answers, safe text, private filtering, shared lesson cards, empty exercise passed.')

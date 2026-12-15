@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bilingualQuestions,answerText,assessmentDocuments,officialOptionKey,gradeSelection,figureAccess} from '../engine/assessment/assessment-panel.mjs';
+import {bilingualQuestions,answerText,assessmentDocuments,officialOptionKey,gradeSelection,figureAccess,scoreSummary,practiceQuestions} from '../engine/assessment/assessment-panel.mjs';
 import {getView,assessmentRoute,renderShell} from '../engine/core/shell.mjs';
 const source=(id,kind,publicationStatus='approved')=>({id,kind,title:id,reviewStatus:'verified',publicationStatus,rightsEvidence:'fixture'});
 const course={manifest:{id:'fixture',title:{fa:'fixture',en:'fixture'},status:'draft',lessons:[],assessments:[{id:'exam-1',kind:'exam',sourceId:'exam',solutionSourceId:'solution',questionIds:['q']}]},sources:[source('exam','exam'),source('solution','solution'),source('other','slide'),source('link','exam','link_only')]};
@@ -43,3 +43,7 @@ assert.equal(figureAccess(fc,q,ref,'file:///tmp/fixture/'),null);
 assert.equal(figureAccess(fc,q,ref,base,true),null);
 assert.equal(figureAccess({...fc,sources:[...fc.sources,{...fc.sources.at(-1),id:'conflict',publicationStatus:'prohibited'}]},q,ref,base),null);
 console.log('L02: raster figure access, provenance, unsafe paths and rights checks passed');
+
+const scored={...choice,id:'one',points:3,lessonIds:['l1','l2']},unkeyed={...choice,id:'two',points:5,lessonIds:['l2'],officialSolution:{...choice.officialSolution,optionIndices:{}}};
+const b={all:()=>[scored,unkeyed]};assert.deepEqual(practiceQuestions(course,b,['l1','l2']).map(q=>q.id),['one','two']);assert.equal(practiceQuestions(course,b,[]).length,0);
+const summary=scoreSummary(course,[scored,unkeyed],'en',id=>({selection:[1],text:''}));assert.deepEqual(summary,{total:2,answered:2,keyed:1,correct:1,incorrect:0,unansweredKeyed:0,ungraded:1,unreadable:0,pointsEarned:3,pointsPossible:3,selfReviewed:0});assert.equal(scoreSummary(course,[scored],'en',()=>{throw Error('corrupt')}).unreadable,1);console.log('L02B: deduplicated lesson practice, keyed score denominator and unreadable responses passed');

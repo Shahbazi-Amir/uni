@@ -4,14 +4,16 @@ export function routeFor(courseId, lessonId = null) {
   const base = '#/course/' + encodeURIComponent(courseId);
   return lessonId === null ? base : base + '/lesson/' + encodeURIComponent(lessonId);
 }
+export function practiceRoute(courseId){return routeFor(courseId)+'/practice';}
 export function assessmentRoute(courseId, id) {return routeFor(courseId)+'/assessment/'+encodeURIComponent(id);}
 export function getView(course, hash = '') {
   const {manifest, sources} = course;
   const lesson = manifest.lessons.find(item => routeFor(manifest.id, item.id) === hash) || null;
   const assessments=manifest.assessments??[];
   const assessment=assessments.find(a=>assessmentRoute(manifest.id,a.id)===hash)||null;
-  return {assessments,assessment,courseId:manifest.id, title:manifest.title, status:manifest.status, lessons:manifest.lessons,
-    sourceCount:sources.length, lesson, route:assessment?assessmentRoute(manifest.id,assessment.id):routeFor(manifest.id, lesson?.id ?? null)};
+  const practice=hash===practiceRoute(manifest.id);
+  return {assessments,assessment,practice,courseId:manifest.id, title:manifest.title, status:manifest.status, lessons:manifest.lessons,
+    sourceCount:sources.length, lesson, route:practice?practiceRoute(manifest.id):assessment?assessmentRoute(manifest.id,assessment.id):routeFor(manifest.id, lesson?.id ?? null)};
 }
 export function renderShell(course, hash = '', opened = {}) {
   const v = getView(course, hash);
@@ -28,9 +30,9 @@ export function renderShell(course, hash = '', opened = {}) {
     return items.length?group(kind,kind==='exam'?'آزمون‌ها':'تمرین‌ها',items,items.some(a=>a.id===v.assessment?.id),items.map(a=>link(assessmentRoute(v.courseId,a.id),escape(a.navigationTitle||sourceTitle(a)),v.assessment?.id===a.id)).join('')):'';
   }).join('');
   const resourceList=resources.length?'<section class="card" data-assessment-resources><h2>منابع تمرین</h2><p>منابع ثبت‌شدهٔ بدون بانک سؤال دوزبانه؛ وضعیت دسترسی در صفحهٔ منبع مشخص است.</p>'+resources.map(a=>link(assessmentRoute(v.courseId,a.id),escape(sourceTitle(a)),false)).join('')+'</section>':'';
-  const content = v.assessment ? '' : v.lesson ? `<section class="card"><h2>${title(v.lesson.title)}</h2><p>محتوای درس پس از ورود و اتصال منابع نمایش داده می‌شود.</p></section>` :
+  const content = v.assessment||v.practice ? '' : v.lesson ? `<section class="card"><h2>${title(v.lesson.title)}</h2><p>محتوای درس پس از ورود و اتصال منابع نمایش داده می‌شود.</p></section>` :
     `<section class="card"><h2>داشبورد</h2><p>تعداد درس‌ها: <strong data-count="lessons">${v.lessons.length}</strong> · منابع ثبت‌شده: <strong data-count="sources">${v.sourceCount}</strong></p>${v.lessons.length?'': '<p>هنوز درسی در فهرست ثبت نشده است.</p>'}${v.status==='draft'?'<p role="status">پیش‌نویس؛ محتوای تأییدشده برای انتشار نیست.</p>':''}</section>${resourceList}`;
-  return `<div class="app"><aside class="sidebar"><header><h1>${title(v.title)}</h1></header><nav aria-label="ناوبری درس">${link(routeFor(v.courseId),'داشبورد',!v.lesson&&!v.assessment,'nav-entry')}${groups}${lessons}</nav></aside><main id="main-area" tabindex="-1">${content}</main></div>`;
+  return `<div class="app"><aside class="sidebar"><header><h1>${title(v.title)}</h1></header><nav aria-label="ناوبری درس">${link(routeFor(v.courseId),'داشبورد',!v.lesson&&!v.assessment&&!v.practice,'nav-entry')}${link(practiceRoute(v.courseId),'آزمون جامع تمرینی',v.practice,'nav-entry')}${groups}${lessons}</nav></aside><main id="main-area" tabindex="-1">${content}</main></div>`;
 }
 export function mountShell(root, course, browser = window, onDraw = () => {}) {
   const opened={};let query='', renderedRoute=null;

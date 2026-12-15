@@ -51,3 +51,5 @@ assert.throws(()=>ambiguous.getAnswer('q1','fa'),/Ambiguous/);
 assert.throws(()=>ambiguous.saveAnswer('q1','fa',empty),/Ambiguous/);
 assert.deepEqual(statusA.getAnswer('q1','fa').selection,[0]);
 console.log('L02: 7 review-state-only transition and ambiguity checks passed');
+
+const graded={selection:[],text:'my response',selfGrade:'partial'};d.saveAnswer('q2','fa',graded);assert.deepEqual(d.getAnswer('q2','fa'),graded);assert.deepEqual(d.getAnswer('q2','en'),empty);assert.throws(()=>d.saveAnswer('q2','fa',{...graded,text:''}));assert.throws(()=>a.saveAnswer('q1','en',{selection:[0],text:'',selfGrade:'good'}));d.saveAnswer('q2','fa',empty);assert.deepEqual(d.getAnswer('q2','fa'),empty);console.log('L02B: private descriptive self-assessment, language separation, validation and reset passed');
