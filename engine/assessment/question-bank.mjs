@@ -16,6 +16,13 @@ export function validOptionKey(q,lang,key){
   const options=lang==='en'?q.original?.options:lang==='fa'?q.translation?.options:null;
   return choiceTypes.includes(q.type)&&Array.isArray(options)&&options.length>0&&options.every(o=>optionText(o)!==null)&&Array.isArray(key)&&key.length>0&&(q.type==='multi'||key.length===1)&&new Set(key).size===key.length&&key.every(i=>Number.isSafeInteger(i)&&i>=0&&i<options.length);
 }
+export const figureAssetPath=p=>typeof p==='string'&&/^public-assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|jpe?g)$/i.test(p);
+export function validFigureRef(ref,sources,parentId){
+  if(!object(ref)||!id(ref.sourceId)||!locator(ref.locator))return false;
+  const figure=sources.find(s=>s.id===ref.sourceId);
+  return figure?.kind==='figure'&&figure.parentSourceId===parentId&&figure.id!==parentId&&
+    (ref.caption===undefined||(object(ref.caption)&&Object.keys(ref.caption).every(k=>['en','fa'].includes(k)&&text(ref.caption[k]))));
+}
 export function createQuestionBank(course,records) {
   const {manifest,sources}=course;
   for(const result of [validateManifest(manifest),validateSourceRegistry(sources)])if(!result.ok)throw Error(result.errors.join('; '));
@@ -34,6 +41,13 @@ export function createQuestionBank(course,records) {
     require(object(q.original)&&q.original.language==='en'&&(text(q.original.text)||q.original.text===null)&&Array.isArray(q.original.options)&&Array.isArray(q.original.figures),at+'original invalid');
     require(object(q.translation)&&q.translation.language==='fa'&&(text(q.translation.text)||q.translation.text===null)&&Array.isArray(q.translation.options)&&review(q.translation.reviewStatus),at+'translation invalid');
     require(q.translation.reviewStatus!=='verified'||(text(q.translation.text)&&text(q.original.text)),at+'verified translation incomplete');
+    for(const content of [q.original,q.translation])require(content.formula==null||text(content.formula),at+'invalid formula text');
+    // String keys from the legacy archive are retained, never treated as image paths.
+    const figureRefs=(figures,parent,label)=>{
+      require(Array.isArray(figures),at+label+' must be an array');
+      for(const ref of figures)if(object(ref)&&Object.hasOwn(ref,'sourceId'))require(validFigureRef(ref,sources,parent),at+'invalid '+label+' reference');
+    };
+    figureRefs(q.original.figures,q.sourceId,'question figure');
     require(publication(q.publicationStatus),at+'publication invalid');
     require(q.publicationStatus!=='approved'||approved(source),at+'original publication rights missing');
     const sol=q.officialSolution;
@@ -42,11 +56,13 @@ export function createQuestionBank(course,records) {
       const ss=sourceMap.get(sol.sourceId);require(ss?.reviewStatus==='verified'&&['solution','solutions','answer-key','answer_key','official-solution'].includes(ss.kind)&&locator(sol.locator),at+'official source/locator invalid');
       require(sol.text==null||text(sol.text),at+'official text invalid');
       require(sol.translation==null||text(sol.translation),at+'official translation invalid');
+      if(sol.formulas!==undefined)require(object(sol.formulas)&&Object.keys(sol.formulas).length>0&&Object.entries(sol.formulas).every(([lang,value])=>['en','fa'].includes(lang)&&text(value)),at+'invalid official formulas');
+      if(sol.figures!==undefined)figureRefs(sol.figures,sol.sourceId,'solution figure');
       if(sol.optionIndices!==undefined){
         require(object(sol.optionIndices)&&Object.keys(sol.optionIndices).length>0&&Object.entries(sol.optionIndices).every(([lang,key])=>validOptionKey(q,lang,key)),at+'invalid official option indices');
       }
-      require(q.publicationStatus!=='approved'||(sol.text==null&&sol.translation==null&&sol.optionIndices===undefined)||approved(ss),at+'official publication rights missing');
-    }else{require((sol.sourceId==null||sourceMap.has(sol.sourceId))&&sol.text==null&&sol.translation==null&&sol.optionIndices===undefined,at+'unverified official answer must not contain answer text');}
+      require(q.publicationStatus!=='approved'||(sol.text==null&&sol.translation==null&&sol.optionIndices===undefined&&sol.formulas===undefined&&sol.figures===undefined)||approved(ss),at+'official publication rights missing');
+    }else{require((sol.sourceId==null||sourceMap.has(sol.sourceId))&&sol.text==null&&sol.translation==null&&sol.optionIndices===undefined&&sol.formulas===undefined&&sol.figures===undefined,at+'unverified official answer must not contain answer text');}
     const exp=q.educationalExplanation;
     require(object(exp)&&(exp.text===null||text(exp.text))&&review(exp.reviewStatus),at+'explanation invalid');
     require(exp.text===null||text(exp.origin),at+'explanation origin required');

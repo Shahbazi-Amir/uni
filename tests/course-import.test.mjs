@@ -35,6 +35,17 @@ try{
   await set('sources/registry.json',[source,{...audio,timeline:[{start:0,end:2,page:1},{start:1,end:3,page:2}]}]);await assert.rejects(inspectCourse(input));
   await set('sources/registry.json',[source,{...audio,pdfSourceId:'missing'}]);await assert.rejects(inspectCourse(input));
   await set('sources/registry.json',[source]);await set('course.json',{...manifest,assessments:[{id:'assessment',kind:'exam',sourceId:'slide',solutionSourceId:'missing',questionIds:[]}]});await assert.rejects(inspectCourse(input));
+  await set('course.json',manifest);
+  const exam={...source,id:'exam',kind:'exam',assetPath:null};
+  const figure={...source,id:'figure',kind:'figure',parentSourceId:'exam',assetPath:'public-assets/figure.png'};
+  await writeFile(join(input,figure.assetPath),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64'));
+  await set('sources/registry.json',[source,exam,figure]);assert.equal((await inspectCourse(input)).files,5);
+  for(const bad of [{parentSourceId:'missing'},{parentSourceId:'slide'},{assetPath:'public-assets/figure.svg'},{publicationStatus:'prohibited'},{kind:'slide'}]){
+    await set('sources/registry.json',[source,exam,{...figure,...bad}]);await assert.rejects(inspectCourse(input));
+  }
+  await set('sources/registry.json',[source,exam,figure,{...figure,id:'conflict',publicationStatus:'prohibited'}]);await assert.rejects(inspectCourse(input));
+  await set('sources/registry.json',[source]);
+  console.log('L02: figure staging policy checks passed');
   // The staged data is served with the same engine, not copied into the tracked courses directory.
   await mkdir(join(workspace,'engine','core'),{recursive:true});await writeFile(join(workspace,'engine','core','preview.html'),'fixture engine');
   const server=spawn('python3',[fileURLToPath(new URL('../scripts/serve-uni.py',import.meta.url)),'fixture-a','--root',workspace,'--staged','--port','0'],{stdio:['ignore','pipe','pipe']});

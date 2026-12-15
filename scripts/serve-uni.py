@@ -13,9 +13,10 @@ from urllib.parse import urlsplit
 COURSE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
 JSON_PATH = re.compile(r'(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.json\Z')
 ASSET_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:pdf|mp3|m4a|wav|ogg|flac|webm)\Z', re.I)
+FIGURE_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:png|jpe?g)\Z', re.I)
 ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs')}
 ENGINE |= {'engine/assessment/question-bank.mjs','engine/assessment/assessment-panel.mjs'}
-MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm'}
+MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg'}
 
 
 def contained_file(root, relative):
@@ -50,14 +51,23 @@ def build_allowlist(root, course):
     allowed = ENGINE | {manifest_path, registry_path, prefix+'questions/registry.json'}
     # Never serve an asset solely because it exists in public-assets.
     candidates = {}
+    source_map = {s.get('id'):s for s in sources if isinstance(s, dict) and isinstance(s.get('id'),str)}
+    def approved(s):
+        return isinstance(s,dict) and s.get('reviewStatus') == 'verified' and s.get('publicationStatus') == 'approved' and isinstance(s.get('rightsEvidence'),str) and bool(s['rightsEvidence'].strip())
     for source in sources:
         if not isinstance(source, dict):
             raise ValueError('Invalid source record')
         asset = source.get('assetPath')
-        if not isinstance(asset, str) or not ASSET_PATH.fullmatch(asset):
+        if not isinstance(asset, str) or not (ASSET_PATH.fullmatch(asset) or FIGURE_PATH.fullmatch(asset)):
             continue
-        rights = source.get('rightsEvidence')
-        permitted = source.get('reviewStatus') == 'verified' and source.get('publicationStatus') == 'approved' and isinstance(rights, str) and bool(rights.strip())
+        permitted = approved(source)
+        if FIGURE_PATH.fullmatch(asset):
+            parent_id = source.get('parentSourceId')
+            parent = source_map.get(parent_id) if isinstance(parent_id,str) else None
+            permitted = permitted and source.get('kind') == 'figure' and approved(parent) and parent.get('kind') in ('exam','exercise','solution','solutions','answer-key','answer_key','official-solution') and parent_id != source.get('id')
+            permitted = permitted and all(x.get('kind')=='figure' and x.get('parentSourceId')==parent_id for x in sources if isinstance(x,dict) and x.get('assetPath')==asset)
+        elif source.get('kind')=='figure':
+            permitted = False
         candidates[asset] = candidates.get(asset, True) and permitted
     return allowed | {prefix+asset for asset, allowed in candidates.items() if allowed}
 

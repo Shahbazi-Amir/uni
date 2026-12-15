@@ -1,5 +1,8 @@
 """T02 real browser-over-loopback acceptance. No mock HTTP transport, no academic data."""
 import json
+import base64
+import urllib.request
+import urllib.error
 from pathlib import Path
 import shutil
 import socket
@@ -20,11 +23,13 @@ def fixture(workspace, cid):
         (root/part).mkdir(parents=True, exist_ok=True)
     def source(sid, kind, **extra):
         return dict(id=sid, kind=kind, title=sid, institution='fixture', url='https://example.invalid/'+sid, reviewStatus='verified', publicationStatus='approved', rightsEvidence='technical test fixture', **extra)
-    sources = [source('slide','slide',assetPath='public-assets/slide.pdf'), source('track','podcast',assetPath='public-assets/track.wav',pdfSourceId='slide',timeline=[dict(start=0,end=1,page=1),dict(start=1,end=5,page=2)]), source('exam','exam'), source('answer','solution')]
+    sources = [source('slide','slide',assetPath='public-assets/slide.pdf'), source('track','podcast',assetPath='public-assets/track.wav',pdfSourceId='slide',timeline=[dict(start=0,end=1,page=1),dict(start=1,end=5,page=2)]), source('exam','exam'), source('answer','solution'), source('figure','figure',parentSourceId='exam',assetPath='public-assets/figure.png'), source('answer-figure','figure',parentSourceId='answer',assetPath='public-assets/answer.png'), source('missing-figure','figure',parentSourceId='exam',assetPath='public-assets/missing.png'), {**source('private-figure','figure',parentSourceId='exam',assetPath='public-assets/private.png'),'publicationStatus':'prohibited'}]
     manifest = dict(schemaVersion=1,id=cid,title=dict(fa=cid,en=cid),status='draft',syllabus=[],lessons=[dict(id='same',title=dict(fa='same',en='same'),sourceIds=['slide','track'])],sourceRegistry='sources/registry.json',languages=['fa','en'],assessments=[dict(id='exam-1',kind='exam',sourceId='exam',questionIds=['q1'])])
-    question = dict(id='q1',sourceId='exam',locator=dict(page=1,question=1),lessonIds=['same'],lessonEvidence=[dict(lessonId='same',sourceId='slide',locator=dict(page=1))],type='fixture',points=1,original=dict(language='en',text='technical fixture',options=[],figures=[]),translation=dict(language='fa',text='fixture',options=[],reviewStatus='verified'),officialSolution=dict(status='verified',sourceId='answer',locator=dict(page=1),text='answer en',translation='answer fa'),educationalExplanation=dict(text=None,origin=None,reviewStatus='pending'),publicationStatus='approved')
+    question = dict(id='q1',sourceId='exam',locator=dict(page=1,question=1),lessonIds=['same'],lessonEvidence=[dict(lessonId='same',sourceId='slide',locator=dict(page=1))],type='fixture',points=1,original=dict(language='en',text='technical fixture',options=[],formula='x² < y & z',figures=[dict(sourceId='figure',locator=dict(page=1),caption=dict(en='Technical figure',fa='شکل آزمون')),dict(sourceId='missing-figure',locator=dict(page=1)),dict(sourceId='private-figure',locator=dict(page=1))]),translation=dict(language='fa',text='fixture',options=[],formula='x² < y',reviewStatus='verified'),officialSolution=dict(status='verified',sourceId='answer',locator=dict(page=1),text='answer en',translation='answer fa',formulas=dict(en='x = 1',fa='x = 1'),figures=[dict(sourceId='answer-figure',locator=dict(page=1))]),educationalExplanation=dict(text=None,origin=None,reviewStatus='pending'),publicationStatus='approved')
     for name,value in [('course.json',manifest),('sources/registry.json',sources),('questions/registry.json',[question])]:
         (root/name).write_text(json.dumps(value),encoding='utf-8')
+    png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=')
+    for name in ('figure.png','answer.png','private.png','unregistered.png'):(root/'public-assets'/name).write_bytes(png)
     writer=PdfWriter();writer.add_blank_page(width=200,height=200);writer.add_blank_page(width=200,height=200)
     with (root/'public-assets/slide.pdf').open('wb') as out:writer.write(out)
     with wave.open(str(root/'public-assets/track.wav'),'wb') as out:
@@ -73,7 +78,25 @@ def main():
             page.locator('nav a').filter(has_text='exam').click()
             expect(page.locator('audio')).to_have_count(0)
             fa=page.locator('.assessment-language.fa');en=page.locator('.assessment-language.en')
+            expect(en.locator('.assessment-formula').first).to_have_text('x² < y & z')
+            expect(fa.locator('.assessment-formula').first).to_have_text('x² < y')
+            assert en.locator('.assessment-formula').first.get_attribute('dir')=='ltr'
+            page.wait_for_function('document.querySelector(".assessment-language.en img")?.naturalWidth===1')
+            expect(en.locator('img')).to_have_count(1)
+            expect(fa.locator('img')).to_have_count(1)
+            expect(en.get_by_text('Technical figure',exact=True)).to_be_visible()
+            assert not page.locator('img[src$="answer.png"]').count()
+            expect(en.get_by_text('Figure unavailable; see the original document.',exact=True)).to_have_count(2)
+            for path in ('private.png','unregistered.png'):
+                try:
+                    urllib.request.urlopen(f'http://127.0.0.1:{port}/courses/fixture-a/public-assets/{path}',timeout=5)
+                    raise AssertionError('Denied figure served')
+                except urllib.error.HTTPError as error: assert error.code==404
             fa.get_by_role('button',name='جواب').click();expect(fa.locator('.assessment-answer')).to_be_visible();expect(en.locator('.assessment-answer')).not_to_be_visible()
+            expect(fa.locator('.assessment-answer .assessment-formula')).to_have_text('x = 1')
+            page.wait_for_function('document.querySelector(".assessment-language.fa .assessment-answer img")?.naturalWidth===1')
+            expect(en.locator('.assessment-answer img')).to_have_count(0)
+            fa.get_by_role('button',name='جواب').click();expect(fa.locator('.assessment-answer img')).to_have_count(0)
             second=context.new_page();open_course(second,url)
             second.wait_for_function('document.querySelector("audio")?.readyState>=2')
             second.locator('audio').evaluate('a=>{window.prior=a;a.play().catch(()=>{})}');second.wait_for_function('prior.currentTime>0 && !prior.paused')

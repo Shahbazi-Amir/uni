@@ -1,6 +1,6 @@
 // A02: display only approved bilingual records; no HTML interpretation.
 import {pdfAccess,assertPdf} from '../media/pdf-panel.mjs';
-import {choiceTypes,optionText,validOptionKey} from './question-bank.mjs';
+import {choiceTypes,optionText,validOptionKey,figureAssetPath,validFigureRef} from './question-bank.mjs';
 const nonblank=v=>typeof v==='string'&&v.trim().length>0;
 const panelApproved=s=>s?.reviewStatus==='verified'&&s.publicationStatus==='approved'&&nonblank(s.rightsEvidence);
 const source=(course,id)=>course.sources.find(s=>s.id===id);
@@ -19,6 +19,21 @@ export function officialOptionKey(course,q,lang){
 export function gradeSelection(key,selection){
   if(!Array.isArray(key)||!key.length||!Array.isArray(selection)||!selection.length)return null;
   const chosen=new Set(selection);return chosen.size===selection.length&&chosen.size===key.length&&key.every(i=>chosen.has(i));
+}
+export function figureAccess(course,q,ref,base,solution=false){
+  if(!bilingualQuestions(course,[q]).length)return null;
+  const parentId=solution?q.officialSolution.sourceId:q.sourceId;
+  if(solution&&q.officialSolution.status!=='verified')return null;
+  if(!panelApproved(source(course,parentId))||!validFigureRef(ref,course.sources,parentId))return null;
+  const s=source(course,ref.sourceId);
+  if(!panelApproved(s)||!figureAssetPath(s.assetPath))return null;
+  // Conflicting registry claims cannot grant access to the same asset.
+  if(course.sources.some(x=>x.assetPath===s.assetPath&&(!panelApproved(x)||x.kind!=='figure'||x.parentSourceId!==parentId)))return null;
+  try{
+    const root=new URL(base),url=new URL(s.assetPath,root);
+    if(!['http:','https:'].includes(root.protocol)||root.username||root.password||root.search||root.hash||!root.pathname.endsWith('/')||url.origin!==root.origin||!url.href.startsWith(root.href))return null;
+    return url.href;
+  }catch{return null;}
 }
 export function assessmentDocuments(course,assessment,records){
   const original=source(course,assessment.sourceId);
@@ -42,6 +57,21 @@ export function renderAssessment(root,view,course,bank,base,env=window){
   const available=key=>key==='bilingual'?cards.length>0:files.has(key)||(documents[key]??[]).some(s=>['asset','link'].includes(pdfAccess(s,base).mode));
   const updateButtons=()=>{for(const [key,b] of buttons){b.disabled=!available(key);b.setAttribute('aria-pressed',String(mode===key));}};
   const provenance=q=>{const s=source(course,q.sourceId);return [s?.title,s?.institution,s?.year,s?.term,q.locator.question!=null?'Q '+q.locator.question:null,q.locator.page!=null?'p '+q.locator.page:null,q.points!=null?q.points+' pts':null].filter(v=>v!=null&&v!=='').join(' · ');};
+  const addFormula=(value,parent)=>{if(nonblank(value)){const formula=add('div',value,parent);formula.className='assessment-formula';formula.dir='ltr';formula.setAttribute('aria-label','Formula');}};
+  const addFigures=(q,refs,lang,parent,isSolution=false)=>{
+    for(const ref of refs){
+      const url=figureAccess(course,q,ref,base,isSolution);
+      const unavailable=lang==='fa'?'شکل در نسخهٔ تأییدشده موجود نیست؛ سند مرجع را ببینید.':'Figure unavailable; see the original document.';
+      if(!url){add('p',unavailable,parent);continue;}
+      const frame=add('figure','',parent);frame.className='assessment-figure';
+      const img=add('img','',frame);const caption=ref.caption?.[lang];
+      img.alt=caption||(lang==='fa'?'شکل مرجع':'Source figure');img.referrerPolicy='no-referrer';
+      img.addEventListener('error',()=>{img.remove();add('p',unavailable,frame);},{once:true});
+      if(nonblank(caption))add('figcaption',caption,frame);
+      const s=source(course,ref.sourceId);add('small',[s.title,ref.locator.page!=null?'p '+ref.locator.page:null,ref.locator.question!=null?'Q '+ref.locator.question:null].filter(Boolean).join(' · '),frame);
+      img.src=url;
+    }
+  };
   const renderCards=()=>{
     if(!cards.length)add('p','کارت دوزبانهٔ تأییدشده موجود نیست.',body);
     for(const q of cards){
@@ -51,6 +81,8 @@ export function renderAssessment(root,view,course,bank,base,env=window){
       for(const [lang,content] of [['fa',q.translation],['en',q.original]]){
         const box=add('section','',row);box.lang=lang;box.dir=lang==='fa'?'rtl':'ltr';box.className='assessment-language '+lang;
         const text=add('p',content.text,box);text.style.whiteSpace='pre-wrap';
+        addFormula(content.formula,box);
+        addFigures(q,q.original.figures,lang,box);
         const labels=content.options.map(optionText),key=officialOptionKey(course,q,lang),selected=new Set(),opts=[];
         if(labels.length){
           if(choiceTypes.includes(q.type)&&labels.every(v=>v!==null)){
@@ -60,18 +92,20 @@ export function renderAssessment(root,view,course,bank,base,env=window){
         }else if(q.type==='descriptive'){
           const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';
         }
-        const answer=answerText(course,q,lang),toggle=add('button',lang==='fa'?'جواب':'Solution',box);toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.disabled=answer===null&&key===null;
+        const answer=answerText(course,q,lang),toggle=add('button',lang==='fa'?'جواب':'Solution',box);toggle.type='button';toggle.setAttribute('aria-expanded','false');const sol=q.officialSolution,solutionApproved=sol.status==='verified'&&panelApproved(source(course,sol.sourceId));
+        const formula=solutionApproved?sol.formulas?.[lang]:null,figures=solutionApproved?(sol.figures??[]):[];
+        toggle.disabled=answer===null&&key===null&&!nonblank(formula)&&!figures.length;
         const solution=add('div','',box);solution.hidden=true;solution.className='assessment-answer';let feedback=null;
-        if(answer!==null||key!==null){add('strong',lang==='fa'?'پاسخ رسمی ثبت‌شده':'Official solution',solution);if(answer!==null)add('p',answer,solution).style.whiteSpace='pre-wrap';if(key!==null){add('p',(lang==='fa'?'گزینه‌های درست: ':'Correct options: ')+key.map(i=>labels[i]).join(' · '),solution);feedback=add('p','',solution);feedback.dataset.grade='';feedback.setAttribute('role','status');}const ss=source(course,q.officialSolution.sourceId);add('small',[ss?.title,q.officialSolution.locator?.page].filter(x=>x!=null).join(' · '),solution);}
+        if(answer!==null||key!==null||nonblank(formula)||figures.length){add('strong',lang==='fa'?'پاسخ رسمی ثبت‌شده':'Official solution',solution);if(answer!==null)add('p',answer,solution).style.whiteSpace='pre-wrap';addFormula(formula,solution);if(key!==null){add('p',(lang==='fa'?'گزینه‌های درست: ':'Correct options: ')+key.map(i=>labels[i]).join(' · '),solution);feedback=add('p','',solution);feedback.dataset.grade='';feedback.setAttribute('role','status');}const ss=source(course,q.officialSolution.sourceId);add('small',[ss?.title,q.officialSolution.locator?.page].filter(x=>x!=null).join(' · '),solution);}
         if(opts.length&&key===null)add('small',lang==='fa'?'کلید گزینه‌ای تأییدشده موجود نیست؛ نمره‌دهی نمی‌شود.':'No verified option key; selections are not graded.',box);
         const refresh=()=>{
           const revealed=!solution.hidden&&key!==null;
           opts.forEach((b,i)=>{b.setAttribute('aria-pressed',String(selected.has(i)));b.classList.toggle('correct',revealed&&key.includes(i));b.classList.toggle('wrong',revealed&&selected.has(i)&&!key.includes(i));});
           if(feedback){const grade=revealed?gradeSelection(key,[...selected]):null;feedback.textContent=!revealed?'':grade===null?(lang==='fa'?'هنوز گزینه‌ای انتخاب نشده است.':'No option selected.'):grade?(lang==='fa'?'درست':'Correct'):(lang==='fa'?'نادرست':'Incorrect');}
         };
-        toggle.addEventListener('click',()=>{solution.hidden=!solution.hidden;toggle.setAttribute('aria-expanded',String(!solution.hidden));refresh();});
+        const solutionFigures=add('div','',solution);
+        toggle.addEventListener('click',()=>{solution.hidden=!solution.hidden;toggle.setAttribute('aria-expanded',String(!solution.hidden));solutionFigures.replaceChildren();if(!solution.hidden)addFigures(q,figures,lang,solutionFigures,true);refresh();});
       }
-      if(q.original.figures.length)add('p','شکل‌های اصلی را در سند مرجع ببینید.',card);
       const exp=q.educationalExplanation;if(exp.reviewStatus==='verified'&&nonblank(exp.text)){const details=add('details','',card);add('summary','توضیح آموزشی (غیررسمی)',details);add('p',exp.text,details).style.whiteSpace='pre-wrap';add('small',exp.origin,details);}
     }
   };

@@ -28,3 +28,15 @@ assert.throws(()=>createQuestionBank(course,[{...choice,officialSolution:{status
 assert.throws(()=>createQuestionBank({...course,sources:sources.map(x=>x.id==='answer'?{...x,publicationStatus:'link_only'}:x)},[{...choice,officialSolution:{...choice.officialSolution,text:null,translation:null}}]));
 assert.deepEqual(createQuestionBank(course,[{...choice,type:'multi',officialSolution:{...choice.officialSolution,optionIndices:{en:[0,1]}}}]).get('q1').officialSolution.optionIndices,{en:[0,1]});
 console.log('L02: 16 option key schema assertions passed');
+
+const figureSource={...s('figure','figure'),parentSourceId:'exam',assetPath:'public-assets/figure.png'};
+const fc={...course,sources:[...sources,figureSource]};
+const fig={sourceId:'figure',locator:{page:1},caption:{en:'fixture',fa:'fixture'}};
+const fq={...q,original:{...q.original,formula:'x² < y',figures:[fig,'legacy-key']}};
+assert.deepEqual(createQuestionBank(fc,[fq]).get('q1').original.figures,[fig,'legacy-key']);
+for(const ref of [{...fig,sourceId:'missing'},{...fig,locator:{}},{...fig,caption:{de:'fixture'}},{...fig,sourceId:'slide'}])assert.throws(()=>createQuestionBank(fc,[{...fq,original:{...fq.original,figures:[ref]}}]));
+assert.throws(()=>createQuestionBank(fc,[{...fq,original:{...fq.original,formula:{html:'fixture'}}}]));
+assert.throws(()=>createQuestionBank(fc,[{...fq,officialSolution:{status:'not_found',formulas:{en:'fixture'}}}]));
+assert.throws(()=>createQuestionBank(fc,[{...fq,officialSolution:{...fq.officialSolution,figures:[fig]}}]));
+assert.throws(()=>createQuestionBank(fc,[{...fq,officialSolution:{...fq.officialSolution,formulas:{en:42}}}]));
+console.log('L02: figure reference, formula and official-solution validation passed');

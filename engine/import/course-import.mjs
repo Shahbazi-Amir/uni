@@ -3,7 +3,7 @@ import {lstat,realpath,readFile,mkdir,writeFile,copyFile,unlink,rmdir} from 'nod
 import {constants} from 'node:fs';
 import {resolve,join,relative,isAbsolute,sep} from 'node:path';
 import {loadCourse} from '../core/course-loader.mjs';
-import {loadQuestionBank} from '../assessment/question-bank.mjs';
+import {loadQuestionBank,figureAssetPath} from '../assessment/question-bank.mjs';
 import {timelineFor} from '../media/audio-panel.mjs';
 const segment=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 const asset=/^public-assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:pdf|mp3|m4a|wav|ogg|flac|webm)$/i;
@@ -34,8 +34,13 @@ async function inspect(input){
   const bank=await loadQuestionBank(course,readJson),map=new Map(sources.map(s=>[s.id,s]));
   for(const s of sources){
     if(s.assetPath!=null){
-      if(typeof s.assetPath!=='string'||!asset.test(s.assetPath))throw Error('Unsafe or unsupported asset path: '+s.id);
+      if(typeof s.assetPath!=='string'||(s.kind==='figure'?!figureAssetPath(s.assetPath):!asset.test(s.assetPath)))throw Error('Unsafe or unsupported asset path: '+s.id);
       if(!approved(s))throw Error('Asset requires verified approved source and rights evidence: '+s.id);
+      if(s.kind==='figure'){
+        const parent=map.get(s.parentSourceId);
+        if(!parent||parent.id===s.id||!approved(parent)||!['exam','exercise',...solutionKinds].includes(parent.kind))throw Error('Figure needs an approved assessment/solution parent: '+s.id);
+        if(sources.some(x=>x.assetPath===s.assetPath&&(x.kind!=='figure'||x.parentSourceId!==s.parentSourceId||!approved(x))))throw Error('Conflicting figure asset permissions: '+s.id);
+      }
       assets.set(s.assetPath,await containedFile(root,s.assetPath));
     }
     if(s.timeline!==undefined){

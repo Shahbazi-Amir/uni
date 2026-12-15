@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bilingualQuestions,answerText,assessmentDocuments,officialOptionKey,gradeSelection} from '../engine/assessment/assessment-panel.mjs';
+import {bilingualQuestions,answerText,assessmentDocuments,officialOptionKey,gradeSelection,figureAccess} from '../engine/assessment/assessment-panel.mjs';
 import {getView,assessmentRoute,renderShell} from '../engine/core/shell.mjs';
 const source=(id,kind,publicationStatus='approved')=>({id,kind,title:id,reviewStatus:'verified',publicationStatus,rightsEvidence:'fixture'});
 const course={manifest:{id:'fixture',title:{fa:'fixture',en:'fixture'},status:'draft',lessons:[],assessments:[{id:'exam-1',kind:'exam',sourceId:'exam',solutionSourceId:'solution',questionIds:['q']}]},sources:[source('exam','exam'),source('solution','solution'),source('other','slide'),source('link','exam','link_only')]};
@@ -32,3 +32,14 @@ assert.equal(officialOptionKey({...course,sources:course.sources.map(s=>s.id==='
 assert.equal(officialOptionKey(course,{...choice,officialSolution:{...choice.officialSolution,optionIndices:{fa:[0]}}},'en'),null);
 assert.deepEqual(officialOptionKey(course,{...choice,type:'multi',officialSolution:{...choice.officialSolution,optionIndices:{en:[0,1]}}},'en'),[0,1]);
 console.log('L02: explicit per-language keys, single/multi exact match, missing/unapproved/malformed key checks passed');
+
+const fc={...course,sources:[...course.sources,{...source('figure','figure'),parentSourceId:'exam',assetPath:'public-assets/figures/one.png'}]};
+const ref={sourceId:'figure',locator:{page:1},caption:{fa:'fixture',en:'fixture'}},base='http://127.0.0.1:8765/courses/fixture/';
+assert.equal(figureAccess(fc,q,ref,base),base+'public-assets/figures/one.png');
+for(const variant of [{...ref,sourceId:'missing'},{...ref,locator:{}},{...ref,caption:{en:'',fa:'fixture'}},'public-assets/figure.png'])assert.equal(figureAccess(fc,q,variant,base),null);
+for(const variant of [{publicationStatus:'pending'},{reviewStatus:'pending'},{rightsEvidence:''},{parentSourceId:'solution'},{assetPath:'public-assets/../one.png'},{assetPath:'https://example.invalid/one.png'},{assetPath:'public-assets/one.svg'},{kind:'slide'}])assert.equal(figureAccess({...fc,sources:fc.sources.map(s=>s.id==='figure'?{...s,...variant}:s)},q,ref,base),null);
+assert.equal(figureAccess(fc,{...q,publicationStatus:'pending'},ref,base),null);
+assert.equal(figureAccess(fc,q,ref,'file:///tmp/fixture/'),null);
+assert.equal(figureAccess(fc,q,ref,base,true),null);
+assert.equal(figureAccess({...fc,sources:[...fc.sources,{...fc.sources.at(-1),id:'conflict',publicationStatus:'prohibited'}]},q,ref,base),null);
+console.log('L02: raster figure access, provenance, unsafe paths and rights checks passed');
