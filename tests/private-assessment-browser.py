@@ -35,7 +35,8 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         page.locator('nav a[data-lesson-entry]').click();expect(panel.locator('[data-question]')).to_have_count(1);expect(panel.locator('[data-question]')).to_contain_text('Fixture question')
         page.reload();expect(panel.locator('[data-question]')).to_have_count(1);expect(panel.locator('.en').get_by_role('button',name='B',exact=True)).to_have_attribute('aria-pressed','true')
         page.locator('nav a').filter(has_text='داشبورد').click();review=page.locator('[data-question-review]');review.locator('summary').click();expect(review.locator('[data-private-question]')).to_have_count(2);expect(review.locator('[data-private-question]').first.get_by_label('ترجمه فارسی',exact=True)).to_have_value('سؤال نماینده')
-        second=review.locator('[data-private-question]').nth(1);second.get_by_label('ترجمه فارسی',exact=True).fill('ترجمه بازبینی دوم');second.get_by_label('ترجمه و گزینه‌های فارسی بازبینی شدند').check();with page.expect_navigation():review.get_by_role('button',name='ذخیره بازبینی بانک').click()
+        second=review.locator('[data-private-question]').nth(1);second.get_by_label('ترجمه فارسی',exact=True).fill('ترجمه بازبینی دوم');second.get_by_label('ترجمه و گزینه‌های فارسی بازبینی شدند').check();
+        with page.expect_navigation():review.get_by_role('button',name='ذخیره بازبینی بانک').click()
         expect(page.locator('[data-question-review] summary')).to_be_visible();page.locator('nav a').filter(has_text='Midterm-2024.pdf').click();expect(panel.locator('[data-question]').nth(1)).to_contain_text('ترجمه بازبینی دوم')
         page.get_by_role('button',name='خروج کامل از UNI').click();expect(page.locator('#session-controls [role=status]')).to_contain_text('سرور متوقف شد');assert proc.wait(timeout=5)==0;assert not errors,errors;assert not external,external
     finally:
