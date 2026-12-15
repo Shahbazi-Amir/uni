@@ -1,10 +1,11 @@
 // Browser-local copies only; never upload, never infer an academic source from a filename.
 import {assertPdf} from './pdf-panel.mjs';
 import {audioType} from './audio-panel.mjs';
+import {videoType,inspectVideo} from './video-panel.mjs';
 const pdfKinds=['slide','slides','note','notes'],audioKinds=['audio','podcast'];
 const basename=v=>typeof v==='string'?v.split(/[\\/]/).at(-1):null;
 export function localCandidates(course,file){
-  const kind=/\.pdf$/i.test(file.name)?pdfKinds:audioType(file.name,file.type)?audioKinds:[];
+  const kind=/\.pdf$/i.test(file.name)?pdfKinds:videoType(file.name,file.type)?['video']:audioType(file.name,file.type)?audioKinds:[];
   const order=new Map();for(const [i,l] of course.manifest.lessons.entries())for(const [j,s] of (l.sourceIds??[]).entries())if(!order.has(s))order.set(s,{lesson:l.title.fa,index:i+1,sourceOrder:j+1});
   return course.sources.filter(s=>kind.includes(s.kind)&&s.reviewStatus!=='rejected'&&order.has(s.id)).map(s=>({id:s.id,title:s.title||s.id,kind:s.kind,...order.get(s.id),exact:[s.assetPath,s.localFilename,s.legacy?.path,s.legacy?.file].some(v=>basename(v)===file.name)})).sort((a,b)=>a.index-b.index||a.sourceOrder-b.sourceOrder);
 }
@@ -22,7 +23,7 @@ export function createMediaLibrary(indexedDB,course){
   async function put(sid,file,expectedRevision){
     if(evidenceLocked(sid))throw Error('Original evidence file is locked; create a separate course for a new revision');
     if(!localCandidates(course,file).some(s=>s.id===sid))throw Error('Incompatible registered source');
-    if(/\.pdf$/i.test(file.name))await assertPdf(file);else if(!audioType(file.name,file.type)||!file.size)throw Error('Invalid audio file');
+    if(/\.pdf$/i.test(file.name))await assertPdf(file);else if(videoType(file.name,file.type))await inspectVideo(file);else if(!audioType(file.name,file.type)||!file.size)throw Error('Invalid audio file');
     const record={file,revision:'local:'+crypto.randomUUID()};
     await change(sid,expectedRevision,record);return record;
   }
@@ -41,7 +42,7 @@ export function renderMediaImport(root,view,course,library){
   const add=(tag,text,parent=panel)=>{const e=doc.createElement(tag);e.textContent=text;parent.append(e);return e;};
   add('h2','معرفی فایل‌های محلی');add('p','نام فایل‌ها را تغییر ندهید. پیشنهاد فقط از تطابق دقیق نام ثبت‌شده است؛ نقش و ترتیب پیشنهادی را پیش از ثبت تأیید کنید. فایل در همین مرورگر می‌ماند و در Git یا پشتیبان JSON وارد نمی‌شود.');
   if(!library){add('p','ذخیره فایل در این مرورگر در دسترس نیست.');return;}
-  const input=add('input','');input.type='file';input.multiple=true;input.accept='.pdf,audio/*,.mp3,.m4a,.wav,.ogg,.flac,.webm';input.setAttribute('aria-label','معرفی چند فایل محلی');
+  const input=add('input','');input.type='file';input.multiple=true;input.accept='.pdf,audio/*,video/mp4,video/webm,.mp4,.mp3,.m4a,.wav,.ogg,.flac,.webm';input.setAttribute('aria-label','معرفی چند فایل محلی');
   const rows=add('div','');input.addEventListener('change',()=>{rows.replaceChildren();for(const file of input.files??[]){
     const row=add('article','',rows);add('h3',file.name,row);const candidates=localCandidates(course,file),exact=candidates.filter(s=>s.exact);
     const select=add('select','',row);select.setAttribute('aria-label','نقش فایل '+file.name);const blank=add('option','انتخاب منبع ثبت‌شده',select);blank.value='';

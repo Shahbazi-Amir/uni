@@ -9,6 +9,8 @@ import {createStudyStore} from './study-store.mjs';
 import {renderStudyPanel} from './study-panel.mjs';
 import {renderPdfPanel} from '../media/pdf-panel.mjs';
 import {renderAudioPanel} from '../media/audio-panel.mjs';
+import {renderVideoPanel} from '../media/video-panel.mjs';
+import {renderResourceDirectory} from './resource-directory.mjs';
 import {loadQuestionBank} from '../assessment/question-bank.mjs';
 import {renderAssessment} from '../assessment/assessment-panel.mjs';
 import {createActivityStore} from './activity-store.mjs';
@@ -17,9 +19,9 @@ import {renderBackupPanel} from './backup-panel.mjs';
 import {renderPersonalPanel} from './personal-panel.mjs';
 import {connectExit} from './exit-panel.mjs';
 const root = document.querySelector('#app');
-let stopped = false, pdf = null, audio = null, assessment = null, unmount = () => {};
+let stopped = false, pdf = null, audio = null, video = null, assessment = null, unmount = () => {};
 const abort = new AbortController();
-const release = () => {assessment?.dispose();audio?.dispose();pdf?.dispose();unmount();};
+const release = () => {assessment?.dispose();video?.dispose();audio?.dispose();pdf?.dispose();unmount();};
 const stop = () => {stopped = true;abort.abort();release();root.textContent = 'مطالعه پایان یافت.';};
 connectExit(document.querySelector('#session-controls'),stop);
 try {
@@ -53,12 +55,15 @@ try {
   themeButton.addEventListener('click',()=>{const value=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(value);try{privateStorage?.setItem(themeKey,value);}catch{}});document.querySelector('#session-controls').append(themeButton);
   const mount = () => mountShell(root, course, window, (root, view) => {
     assessment?.dispose();
+    video?.dispose();
     audio?.dispose();
     pdf?.dispose();
     if(intake){renderCourseIntake(root,view,window);return;}
     if(view.lesson)try{mediaState?.visit(view.lesson.id);}catch{}
     pdf = renderPdfPanel(root, view, course, base,window,mediaState,library,openPdfCanvas);
     audio = renderAudioPanel(root, view, course, base, pdf,window,mediaState,library);
+    video=renderVideoPanel(root,view,course,window,mediaState,library);
+    renderResourceDirectory(root,view,course);
     renderMediaImport(root,view,course,library);
     renderCourseIntake(root,view,window);
     if(local)renderLocalQuestionReview(root,view,local,window);

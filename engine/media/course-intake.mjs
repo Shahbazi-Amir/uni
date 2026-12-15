@@ -7,11 +7,14 @@ import {assertPdf} from './pdf-panel.mjs';
 import {audioType,timelineFor} from './audio-panel.mjs';
 import {inspectPdfPages} from './pdf-renderer.mjs';
 import {openMediaDB} from './media-library.mjs';
+import {videoType,inspectVideo} from './video-panel.mjs';
+import {safeSourceUrl} from '../core/resource-directory.mjs';
 import {buildPrivateQuestions,renderPrivateQuestionEditor,draftsFromRecord} from '../assessment/private-assessment-intake.mjs';
-const roleKinds={'slide':'slide','notes-a':'notes','notes-b':'notes','audio':'podcast','exam':'exam','exercise':'exercise','solution':'solution'};
+const roleKinds={'slide':'slide','notes-a':'notes','notes-b':'notes','audio':'podcast','exam':'exam','exercise':'exercise','solution':'solution','video':'video','link':'link'};
 const pdfRoles=['slide','notes-a','notes-b','exam','exercise','solution'];
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
 export function fileRole(file){
+  if(videoType(file.name,file.type))return {type:'video',role:'video'};
   if(audioType(file.name,file.type))return {type:'audio',role:'audio'};
   if(!/\.pdf$/i.test(file.name))return {type:'unsupported',role:''};
   const name=file.name.toLowerCase();
@@ -23,7 +26,7 @@ export function fileRole(file){
 }
 function validateLocal(record){
   const {manifest,sources,questions}=record??{};
-  if(!manifest?.id?.startsWith('local-')||manifest.status!=='draft'||!Array.isArray(sources)||sources.some(s=>s.reviewStatus!=='pending'||s.publicationStatus!=='prohibited'||s.assetPath!=null||s.url!=null)||!Array.isArray(questions))throw Error('Invalid private draft');
+  if(!manifest?.id?.startsWith('local-')||manifest.status!=='draft'||!Array.isArray(sources)||sources.some(s=>s.reviewStatus!=='pending'||s.publicationStatus!=='prohibited'||s.assetPath!=null||s.url!=null||s.localRole==='link'&&(s.kind!=='link'||!safeSourceUrl(s.localLink)||!nonempty(s.localOrigin))||s.localRole!=='link'&&s.localLink!=null)||!Array.isArray(questions))throw Error('Invalid private draft');
   for(const result of [validateManifest(manifest,manifest.id),validateSourceRegistry(sources),validateSourceLinks(manifest,sources)])if(!result.ok)throw Error(result.errors.join('; '));
   createQuestionBank({manifest,sources,privateLocal:true},questions);
   if(questions.length){const rebuiltManifest=structuredClone(manifest),rebuilt=buildPrivateQuestions(rebuiltManifest,sources,draftsFromRecord(record));if(JSON.stringify(rebuilt)!==JSON.stringify(questions)||JSON.stringify(rebuiltManifest.assessments)!==JSON.stringify(manifest.assessments))throw Error('Private review draft and bank differ; original retained');}
@@ -31,7 +34,7 @@ function validateLocal(record){
 }
 export function buildLocalDraft(cid,title,items,drafts=[]){
   if(!/^local-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cid)||!nonempty(title)||!Array.isArray(items)||!items.length)throw Error('Course title and files required');
-  if(new Set(items.map(x=>x.id)).size!==items.length||items.some(x=>!nonempty(x.id)||!nonempty(x.name)||!nonempty(x.lesson)||!Number.isSafeInteger(x.order)||x.order<1||!Object.hasOwn(roleKinds,x.role)||(pdfRoles.includes(x.role)?!Number.isSafeInteger(x.pageCount)||x.pageCount<1:!Number.isFinite(x.duration)||x.duration<=0)))throw Error('Invalid file role, order or media');
+  if(new Set(items.map(x=>x.id)).size!==items.length||items.some(x=>!nonempty(x.id)||!nonempty(x.name)||!nonempty(x.lesson)||!Number.isSafeInteger(x.order)||x.order<1||!Object.hasOwn(roleKinds,x.role)||(pdfRoles.includes(x.role)?!Number.isSafeInteger(x.pageCount)||x.pageCount<1:x.role==='link'?!safeSourceUrl(x.link)||!nonempty(x.origin):!Number.isFinite(x.duration)||x.duration<=0)))throw Error('Invalid file role, order or media');
   const lessons=[],sources=[],groups=new Map(),byId=new Map(items.map(x=>[x.id,x]));
   for(const item of items.filter(x=>!['exam','exercise','solution'].includes(x.role))){if(!groups.has(item.lesson))groups.set(item.lesson,[]);groups.get(item.lesson).push(item);}
   for(const [name,group] of groups){
@@ -42,6 +45,8 @@ export function buildLocalDraft(cid,title,items,drafts=[]){
   for(const x of items){
     const s={id:x.id,kind:roleKinds[x.role],title:x.name,localFilename:x.name,localRole:x.role,reviewStatus:'pending',publicationStatus:'prohibited',url:null,rightsEvidence:null};
     if(pdfRoles.includes(x.role))s.localPageCount=x.pageCount;
+    else if(x.role==='link'){s.localLink=safeSourceUrl(x.link);s.localOrigin=x.origin;delete s.localFilename;}
+    else if(x.role==='video'){s.localDuration=x.duration;}
     else{
       s.localDuration=x.duration;
       const intervals=x.intervals??[];
@@ -77,7 +82,8 @@ export async function inspectAudioDuration(file,env=window){
 }
 export async function saveLocalCourse(indexedDB,record,files){
   validateLocal(record);const cid=record.manifest.id;
-  if(record.sources.length!==files.size||record.sources.some(s=>!files.has(s.id)||files.get(s.id).name!==s.localFilename))throw Error('File association mismatch');
+  const fileSources=record.sources.filter(s=>s.localRole!=='link');
+  if(fileSources.length!==files.size||fileSources.some(s=>!files.has(s.id)||files.get(s.id).name!==s.localFilename))throw Error('File association mismatch');
   const db=await openMediaDB(indexedDB);
   try{await new Promise((resolve,reject)=>{const tx=db.transaction(['courses','files'],'readwrite');
     tx.objectStore('courses').add(record,cid);
@@ -119,10 +125,14 @@ export function renderCourseIntake(root,view,env=window){
   add('p','فایل‌ها با نام و محتوای اصلی در مرورگر ذخیره می‌شوند. ترتیب نام‌ها پیشنهادی است؛ نقش نامشخص را انتخاب کنید. نگاشت زمان-صفحه اختیاری و فقط بر اساس اعلام شماست. هیچ منبعی منتشر نمی‌شود.');
   const form=add('form',''),labelInput=(label,parent,type='text')=>{const el=add('input','',parent);el.type=type;el.setAttribute('aria-label',label);return el;};
   const title=labelInput('عنوان دوره جدید',form);title.required=true;
-  const files=labelInput('فایل‌های دوره جدید',form,'file');files.multiple=true;files.accept='.pdf,audio/*,.mp3,.m4a,.wav,.ogg,.flac,.webm';
-  const table=add('div','',form),questionHost=add('div','',form),status=add('p','',form);status.dataset.intakeStatus='';status.setAttribute('role','status');
+  const files=labelInput('فایل‌های دوره جدید',form,'file');files.multiple=true;files.accept='.pdf,audio/*,video/mp4,video/webm,.mp4,.mp3,.m4a,.wav,.ogg,.flac,.webm';
+  const table=add('div','',form),questionHost=add('div','',form),linkHost=add('fieldset','',form),status=add('p','',form);status.dataset.intakeStatus='';status.setAttribute('role','status');
   const submit=add('button','ثبت و بازکردن دوره',form);submit.type='submit';submit.disabled=true;
-  let rows=[],questionEditor=null;
+  let rows=[],questionEditor=null,links=[];
+  add('legend','پیوند منابع تکمیلی (اختیاری)',linkHost);add('p','نشانی و منشأ واقعی را خودتان وارد کنید؛ پیوند خصوصی است و مستقلاً بررسی نمی‌شود.',linkHost);
+  const linkRows=add('div','',linkHost),linkPlus=add('button','افزودن پیوند منبع',linkHost);linkPlus.type='button';
+  const updateSubmit=()=>{submit.disabled=!rows.length&&!links.length;};
+  linkPlus.addEventListener('click',()=>{const row=add('div','',linkRows),name=labelInput('عنوان منبع پیوندی',row),url=labelInput('نشانی منبع پیوندی',row,'url'),origin=labelInput('منشأ یا شاهد پیوند',row),lesson=labelInput('درس منبع پیوندی',row),remove=add('button','حذف پیوند از پیش‌نویس',row);lesson.value='درس ۱';remove.type='button';const link={id:'link-'+crypto.randomUUID(),name,url,origin,lesson};links.push(link);remove.addEventListener('click',()=>{links=links.filter(x=>x!==link);row.remove();updateSubmit();});updateSubmit();});
   const option=(select,value,text)=>{const o=add('option',text,select);o.value=value;};
   const number=(label,parent,value)=>{const el=labelInput(label,parent,'number');el.step='any';if(value!==undefined)el.value=String(value);return el;};
   files.addEventListener('change',()=>{
@@ -131,7 +141,7 @@ export function renderCourseIntake(root,view,env=window){
     for(const [i,file] of selected.entries()){
       const card=add('article','',table);card.dataset.intakeFile=file.name;add('h3',file.name,card);const suggestion=fileRole(file),id='source-'+(i+1);
       const role=add('select','',card);role.setAttribute('aria-label','نوع منبع '+file.name);option(role,'','انتخاب نقش');
-      for(const [v,t] of suggestion.type==='audio'?[['audio','صوت']]:suggestion.type==='pdf'?[['slide','اسلاید'],['notes-a','جزوه A'],['notes-b','جزوه B'],['exam','آزمون'],['exercise','تمرین'],['solution','پاسخنامه']]:[])option(role,v,t);
+      for(const [v,t] of suggestion.type==='audio'?[['audio','صوت']]:suggestion.type==='video'?[['video','ویدیو']]:suggestion.type==='pdf'?[['slide','اسلاید'],['notes-a','جزوه A'],['notes-b','جزوه B'],['exam','آزمون'],['exercise','تمرین'],['solution','پاسخنامه']]:[])option(role,v,t);
       role.value=suggestion.role;
       const lesson=labelInput('درس '+file.name,card);lesson.value='درس ۱';lesson.required=true;
       const order=number('ترتیب '+file.name,card,i+1);order.min='1';order.step='1';order.required=true;
@@ -153,7 +163,7 @@ export function renderCourseIntake(root,view,env=window){
     questionHost.replaceChildren();
     questionEditor=renderPrivateQuestionEditor(questionHost,()=>rows.map(r=>({id:r.id,name:r.file.name,role:r.role.value,lesson:r.lesson.value,solutionId:r.solution?.value??''})),[],sid=>rows.find(r=>r.id===sid)?.file);
     for(const r of rows){r.role.addEventListener('change',updateSources);r.lesson.addEventListener('change',updateSources);r.solution?.addEventListener('change',()=>questionEditor.refresh());}
-    updateSources();submit.disabled=!rows.length;
+    updateSources();updateSubmit();
   });
   form.addEventListener('submit',async e=>{
     e.preventDefault();submit.disabled=true;status.textContent='در حال اعتبارسنجی فایل و نگاشت…';
@@ -163,9 +173,11 @@ export function renderCourseIntake(root,view,env=window){
         if(!r.role.value||r.type==='unsupported')throw Error('نقش فایل نامشخص یا نامعتبر است.');
         const item={id:r.id,name:r.file.name,role:r.role.value,lesson:r.lesson.value.trim(),order:Number(r.order.value)};
         if(r.type==='pdf'){await assertPdf(r.file);item.pageCount=await inspectPdfPages(r.file);if(['exam','exercise'].includes(item.role)){item.solutionId=r.solution.value;item.institution=r.institution.value;item.year=r.year.value;item.term=r.term.value;}}
+        else if(r.type==='video'){item.duration=await inspectVideo(r.file,env);}
         else{item.duration=await inspectAudioDuration(r.file,env);item.primary=r.primary.value;item.noteA=r.noteA.value;item.noteB=r.noteB.value;item.intervals=r.intervals.map(t=>({start:num(t.start),end:num(t.end),page:num(t.page),pageA:num(t.pageA),pageB:num(t.pageB)}));}
         items.push(item);fileMap.set(r.id,r.file);
       }
+      let nextOrder=Math.max(0,...items.map(x=>x.order));for(const l of links)items.push({id:l.id,name:l.name.value.trim(),role:'link',lesson:l.lesson.value.trim(),order:++nextOrder,link:l.url.value.trim(),origin:l.origin.value.trim()});
       const cid='local-'+crypto.randomUUID(),record=buildLocalDraft(cid,title.value.trim(),items,questionEditor?.read()??[]);await saveLocalCourse(env.indexedDB,record,fileMap);status.textContent='دوره ثبت شد.';env.location.href=courseHref(cid);
     }catch(error){status.textContent='ثبت نشد؛ هیچ دوره ناقصی ساخته نشد. '+error.message;submit.disabled=false;}
   });
