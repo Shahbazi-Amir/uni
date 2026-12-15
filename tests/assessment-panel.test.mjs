@@ -49,3 +49,5 @@ const b={all:()=>[scored,unkeyed]};assert.deepEqual(practiceQuestions(course,b,[
 const summary=scoreSummary(course,[scored,unkeyed],'en',id=>({selection:[1],text:''}));assert.deepEqual(summary,{total:2,answered:2,keyed:1,correct:1,incorrect:0,unansweredKeyed:0,ungraded:1,unreadable:0,pointsEarned:3,pointsPossible:3,selfReviewed:0});assert.equal(scoreSummary(course,[scored],'en',()=>{throw Error('corrupt')}).unreadable,1);console.log('L02B: deduplicated lesson practice, keyed score denominator and unreadable responses passed');
 
 const unreadableScore=scoreSummary(course,[scored],'en',()=>{throw Error('corrupt')});assert.equal(unreadableScore.keyed,1);assert.equal(unreadableScore.pointsPossible,3);assert.equal(unreadableScore.unreadable,1);console.log('L02B: unreadable response retains score denominator');
+
+assert.deepEqual(practiceQuestions(course,b,['l2'],{limit:1}).map(q=>q.id),['one']);assert.equal(practiceQuestions(course,b,['l2'],{type:'descriptive'}).length,0);assert.throws(()=>practiceQuestions(course,b,['l2'],{limit:0}));console.log('L02B: practice filters and limit validated');

@@ -48,9 +48,11 @@ let panel;mountShell(document.querySelector('#app'),course,window,(root,view)=>{
     page.locator('nav a').filter(has_text='lesson').click();expect(panel.locator('[data-question]')).to_have_count(1);expect(panel.locator('[data-mode]')).to_have_count(0);assert panel.locator('iframe').count()==0
     page.locator('nav a').filter(has_text='exercise').click();expect(panel.locator('[data-mode=bilingual]')).to_be_disabled();expect(panel.locator('[data-mode=original]')).to_be_disabled();expect(panel.locator('[data-mode=solution]')).to_be_disabled();expect(panel.locator('[data-question]')).to_have_count(0)
     page.locator('nav a').filter(has_text='آزمون جامع تمرینی').click();expect(panel.get_by_role('button',name='شروع آزمون تمرینی')).to_be_visible()
+    panel.get_by_label('پنهان‌بودن پاسخ تا گزارش نمره').check();panel.get_by_label('نوع سؤال آزمون').select_option('mcq')
     panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.locator('[data-question]')).to_have_count(1)
-    en=panel.locator('.assessment-language.en');en.locator('.assessment-option').nth(1).click();page.once('dialog',lambda dialog:dialog.accept());en.get_by_role('button',name='Clear this response').click();expect(en.locator('.assessment-option').nth(1)).to_have_attribute('aria-pressed','false')
-    panel.locator('input[type=checkbox]').uncheck();panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.locator('[data-question]')).to_have_count(0)
+    en=panel.locator('.assessment-language.en');expect(en.get_by_role('button',name='Solution')).to_be_disabled();panel.get_by_role('button',name='گزارش پاسخ‌ها و نمره').click();expect(en.get_by_role('button',name='Solution')).to_be_enabled();en.locator('.assessment-option').nth(1).click();page.once('dialog',lambda dialog:dialog.accept());en.get_by_role('button',name='Clear this response').click();expect(en.locator('.assessment-option').nth(1)).to_have_attribute('aria-pressed','false')
+    panel.get_by_label('نوع سؤال آزمون').select_option('descriptive');panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.locator('[data-question]')).to_have_count(0)
+    panel.get_by_label('نوع سؤال آزمون').select_option('all');panel.locator('fieldset input[type=checkbox][value=lesson]').uncheck();panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.locator('[data-question]')).to_have_count(0)
     assert not errors,errors
     browser.close()
 print('A02 Chromium: three modes, local PDF validation/cleanup, two languages/independent answers, safe text, private filtering, shared lesson cards, empty exercise passed.')

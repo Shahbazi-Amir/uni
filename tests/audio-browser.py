@@ -42,8 +42,8 @@ window.start=course=>{
     assert audio.evaluate('a=>a.duration')==5
     apanel.get_by_label('سرعت پخش').select_option('1.5');assert audio.evaluate('a=>a.playbackRate')==1.5
     page.wait_for_function('document.querySelector("audio").readyState>=2 && !document.querySelector("audio").seeking')
-    apanel.get_by_role('button',name='۱۰ ثانیه جلو').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-5)<0.02')
-    apanel.get_by_role('button',name='۱۰ ثانیه عقب').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime)<0.02')
+    apanel.get_by_role('button',name='۱۵ ثانیه جلو').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-5)<0.02')
+    apanel.get_by_role('button',name='۱۵ ثانیه عقب').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime)<0.02')
     apanel.get_by_label('سرعت پخش').select_option('1')
     audio.evaluate('a=>a.currentTime=1.5');expect(sync).to_contain_text('صفحهٔ درخواستی: 2');assert frame.get_attribute('src').endswith('#page=2')
     audio.evaluate('a=>a.currentTime=3.5');expect(sync).to_contain_text('صفحه‌ای ثبت نشده')

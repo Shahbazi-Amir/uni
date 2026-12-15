@@ -49,11 +49,11 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window) {
   const controls=add('div','');controls.hidden=true;controls.dataset.audioControls='';
   const speedLabel=add('label','سرعت پخش ',controls),speed=add('select','',speedLabel);speed.setAttribute('aria-label','سرعت پخش');
   for(const n of [0.75,1,1.25,1.5,2]){const opt=add('option',n+'×',speed);opt.value=String(n);}speed.value='1';
-  const back=add('button','۱۰ ثانیه عقب',controls),forward=add('button','۱۰ ثانیه جلو',controls);back.type=forward.type='button';
+  const back=add('button','۱۵ ثانیه عقب',controls),forward=add('button','۱۵ ثانیه جلو',controls);back.type=forward.type='button';
   const autoLabel=add('label',' پخش خودکار بعدی',controls),auto=add('input','',autoLabel);auto.type='checkbox';auto.setAttribute('aria-label','پخش خودکار بعدی');
   let audio=null,url=null,controller=null,generation=0,disposed=false,track=null,timeline=null;
   const jump=delta=>{if(audio&&Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(audio.duration,audio.currentTime+delta));};
-  back.addEventListener('click',()=>jump(-10));forward.addEventListener('click',()=>jump(10));
+  back.addEventListener('click',()=>jump(-15));forward.addEventListener('click',()=>jump(15));
   speed.addEventListener('change',()=>{if(audio)audio.playbackRate=Number(speed.value);});
   const clear=()=>{controls.hidden=true;generation++;controller?.abort();controller=null;if(audio){const old=audio;audio=null;old.pause();old.removeAttribute('src');old.load();old.remove();}if(url){env.URL.revokeObjectURL(url);url=null;}syncStatus.textContent='';};
   const sync=()=>{
