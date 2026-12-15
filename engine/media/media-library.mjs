@@ -6,7 +6,7 @@ const basename=v=>typeof v==='string'?v.split(/[\\/]/).at(-1):null;
 export function localCandidates(course,file){
   const kind=/\.pdf$/i.test(file.name)?pdfKinds:audioType(file.name,file.type)?audioKinds:[];
   const order=new Map();for(const [i,l] of course.manifest.lessons.entries())for(const [j,s] of (l.sourceIds??[]).entries())if(!order.has(s))order.set(s,{lesson:l.title.fa,index:i+1,sourceOrder:j+1});
-  return course.sources.filter(s=>kind.includes(s.kind)&&s.reviewStatus!=='rejected'&&order.has(s.id)).map(s=>({id:s.id,title:s.title||s.id,kind:s.kind,...order.get(s.id),exact:[s.assetPath,s.localFilename,s.legacy?.path].some(v=>basename(v)===file.name)})).sort((a,b)=>a.index-b.index||a.sourceOrder-b.sourceOrder);
+  return course.sources.filter(s=>kind.includes(s.kind)&&s.reviewStatus!=='rejected'&&order.has(s.id)).map(s=>({id:s.id,title:s.title||s.id,kind:s.kind,...order.get(s.id),exact:[s.assetPath,s.localFilename,s.legacy?.path,s.legacy?.file].some(v=>basename(v)===file.name)})).sort((a,b)=>a.index-b.index||a.sourceOrder-b.sourceOrder);
 }
 export function createMediaLibrary(indexedDB,course){
   if(!indexedDB)throw Error('Browser media storage unavailable');

@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {buildMlDraft} from '../engine/import/ml-migration.mjs';
+import {localCandidates} from '../engine/media/media-library.mjs';
 import {createQuestionBank} from '../engine/assessment/question-bank.mjs';
 import {inspectLegacyBackup} from '../engine/import/legacy-activity.mjs';
 import {restoreBackup,captureBackup} from '../engine/core/private-backup.mjs';
@@ -38,6 +39,9 @@ function verifyMigration(html,sha){
     for(const q of expected)check(bank.get(q).legacyLessonIds.includes(id),'Candidate assignment lost: '+q);
     for(const q of d.exclusions[l.id]??[])check(!draft.legacyQuestionIds.includes(q)&&bank.get(q),'Excluded record lost/promoted: '+q);
   }
+  const mediaCourse={manifest:d.manifest,sources:d.sources};let mappedPodcastNames=0;
+  for(const s of d.sources.filter(s=>s.kind==='podcast')){const name=s.legacy.file.split('/').at(-1);check(localCandidates(mediaCourse,{name,type:''}).some(x=>x.id===s.id&&x.exact),'Frozen podcast filename not proposed: '+s.id);mappedPodcastNames++;}
+  check(mappedPodcastNames===53,'Frozen podcast count changed');console.log('ML local filename proposals: 53 podcast names retained; no inferred time intervals.');
   check(d.sources.every(s=>s.reviewStatus==='pending'&&s.publicationStatus==='pending'&&s.assetPath==null),'Unreviewed source promoted');
   check(d.manifest.status==='draft'&&d.manifest.syllabus.length===0&&!d.report.publicationApproved,'Draft was promoted or syllabus invented');
   reject(()=>buildMlDraft(html,'wrong'),'Changed SHA accepted');
