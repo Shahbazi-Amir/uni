@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {captureBackup,validateBackup,backupKeyKind} from '../engine/core/private-backup.mjs';
+import {captureBackup,validateBackup,backupKeyKind,inspectRestore,restoreBackup} from '../engine/core/private-backup.mjs';
 import {createActivityStore} from '../engine/core/activity-store.mjs';
 const m=new Map(),storage={get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
 const study='uni:study:v1:fixture-a',raw=JSON.stringify({schemaVersion:1,courseId:'fixture-a',entries:[{lessonId:'one',status:'complete',note:'<private>'}]},null,2);
@@ -18,3 +18,27 @@ assert.throws(()=>validateBackup({...backup,entries:[...backup.entries,backup.en
 for(const [key,value] of [['unrelated','{}'],[study,'broken'],['uni:study:v1:fixture-b',raw],['uni:activity:v1:fixture-a:answer:q1:fr','{}'],['uni:legacy:v1:fixture-a','{}'],['uni:activity:v1:fixture-a:answer:q1:en','{"schemaVersion":1,"revisions":[{"signature":"bad","response":{"selection":[0],"text":""}}]}']])assert.throws(()=>validateBackup({...backup,entries:[{key,value}]},'fixture-a'));
 assert.equal(backupKeyKind('uni:activity:v1:fixture-a:answer:q_1:fa','fixture-a'),'answer');
 console.log('Backup: 15 raw preservation, namespace and validation checks passed');
+
+const makeStorage=(initial=[])=>{
+  const data=new Map(initial);return {data,get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+};
+const dest=makeStorage([['unrelated','retain'],['uni:study:v1:fixture-b','retain other course']]);
+assert.deepEqual(inspectRestore(dest,backup,'fixture-a'),{additions:3,identical:0,conflicts:0});
+assert.deepEqual(restoreBackup(dest,backup,'fixture-a'),{added:3,identical:0});
+assert.deepEqual(captureBackup(dest,'fixture-a'),backup);
+assert.equal(dest.getItem('unrelated'),'retain');assert.equal(dest.getItem('uni:study:v1:fixture-b'),'retain other course');
+assert.deepEqual(restoreBackup(dest,backup,'fixture-a'),{added:0,identical:3});
+const clash=makeStorage([[study,'existing different']]);
+assert.equal(inspectRestore(clash,backup,'fixture-a').conflicts,1);
+assert.throws(()=>restoreBackup(clash,backup,'fixture-a'),/conflicts/);assert.equal(clash.data.size,1);assert.equal(clash.getItem(study),'existing different');
+const quota=makeStorage([['unrelated','retain']]);let writes=0;const setter=quota.setItem;
+quota.setItem=(k,v)=>{if(++writes===2)throw Error('quota');setter(k,v);};
+assert.throws(()=>restoreBackup(quota,backup,'fixture-a'),/rolled back/);
+assert.deepEqual([...quota.data],[['unrelated','retain']]);
+const rollback=makeStorage();writes=0;const setRollback=rollback.setItem;
+rollback.setItem=(k,v)=>{if(++writes===2)throw Error('quota');setRollback(k,v);};rollback.removeItem=()=>{throw Error('denied');};
+assert.throws(()=>restoreBackup(rollback,backup,'fixture-a'),/rollback could not be verified/);
+assert.equal(rollback.data.size,1);
+const wrong=makeStorage();
+assert.throws(()=>restoreBackup(wrong,backup,'fixture-b'));assert.equal(wrong.data.size,0);
+console.log('Restore: 16 additive, idempotent, conflict and rollback checks passed');

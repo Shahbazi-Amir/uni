@@ -44,3 +44,42 @@ export function validateBackup(input,courseId){
   if(!b.entries.every(e=>obj(e)&&backupKeyKind(e.key,courseId)&&validValue(backupKeyKind(e.key,courseId),e.value,courseId))||!uniq(b.entries,e=>e.key))throw Error('Invalid backup record; nothing written');
   return {format:b.format,schemaVersion:1,courseId,entries:b.entries.map(e=>({key:e.key,value:e.value}))};
 }
+
+// Additive restore only: no existing values can be overwritten, even if the file is older.
+export function inspectRestore(storage,input,courseId){
+  const backup=validateBackup(input,courseId);
+  let additions=0,identical=0,conflicts=0;
+  for(const e of backup.entries){
+    const value=storage.getItem(e.key);
+    if(value===null)additions++;else if(value===e.value)identical++;else conflicts++;
+  }
+  return {additions,identical,conflicts};
+}
+export function restoreBackup(storage,input,courseId){
+  const backup=validateBackup(input,courseId);
+  const plan=inspectRestore(storage,backup,courseId);
+  if(plan.conflicts)throw Error('Existing data conflicts; nothing written');
+  const written=[];
+  try{
+    for(const entry of backup.entries){
+      const prior=storage.getItem(entry.key);
+      if(prior===entry.value)continue;
+      if(prior!==null)throw Error('Storage changed during restore');
+      storage.setItem(entry.key,entry.value);
+      written.push(entry);
+      if(storage.getItem(entry.key)!==entry.value)throw Error('Storage verification failed');
+    }
+    return {added:written.length,identical:backup.entries.length-written.length};
+  }catch{
+    let rollbackFailed=false;
+    for(const entry of written.reverse())try{
+      // Only remove values created by this invocation, and only if unchanged.
+      const current=storage.getItem(entry.key);
+      if(current===entry.value)storage.removeItem(entry.key);
+      else if(current!==null)rollbackFailed=true;
+      if(storage.getItem(entry.key)!==null)rollbackFailed=true;
+    }catch{rollbackFailed=true;}
+    if(rollbackFailed)throw Error('Restore incomplete; rollback could not be verified. Keep both backups and inspect before retrying');
+    throw Error('Restore failed; new writes rolled back, existing data retained');
+  }
+}
