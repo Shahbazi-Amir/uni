@@ -6,12 +6,12 @@ const langOk=v=>v==='fa'||v==='en';
 const choiceTypes=['mcq','multi','tf'];
 const nonempty=v=>string(v)&&v.trim().length>0;
 const emptyResponse=()=>({selection:[],text:''});
-const validResponse=r=>object(r)&&Array.isArray(r.selection)&&new Set(r.selection).size===r.selection.length&&r.selection.every(i=>Number.isSafeInteger(i)&&i>=0)&&string(r.text);
-function responseFits(r,type,options){
+export const validResponse=r=>object(r)&&Array.isArray(r.selection)&&new Set(r.selection).size===r.selection.length&&r.selection.every(i=>Number.isSafeInteger(i)&&i>=0)&&string(r.text);
+export function responseFits(r,type,options){
   return validResponse(r)&&r.selection.every(i=>i<options.length)&&
     (choiceTypes.includes(type)?r.text===''&&(type==='multi'||r.selection.length<=1):r.selection.length===0&&(type==='descriptive'||r.text===''));
 }
-const personalValid=q=>object(q)&&token(q.id)&&['mcq','descriptive'].includes(q.type)&&nonempty(q.fa)&&string(q.en)&&string(q.source)&&string(q.answerFa)&&string(q.answerEn)&&Array.isArray(q.options)&&
+export const personalValid=q=>object(q)&&token(q.id)&&['mcq','descriptive'].includes(q.type)&&nonempty(q.fa)&&string(q.en)&&string(q.source)&&string(q.answerFa)&&string(q.answerEn)&&Array.isArray(q.options)&&
   (q.type==='mcq'?q.options.length===4&&q.options.every(nonempty)&&(q.correct===null||(Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4)):q.options.length===0&&q.correct===null)&&
   typeof q.archived==='boolean'&&object(q.responses)&&responseFits(q.responses.fa,q.type,q.options)&&responseFits(q.responses.en,'descriptive',[]);
 export function createActivityStore(storage,manifest,bank,makeId=()=>crypto.randomUUID()){
