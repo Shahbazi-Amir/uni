@@ -40,14 +40,14 @@ export function renderPdfPanel(root, view, course, base, env = window) {
   const input = add('input','');input.type='file';input.accept='.pdf,application/pdf';input.setAttribute('aria-label','انتخاب PDF محلی');input.style.display='block';
   const open = add('a','باز کردن PDF در پنجره جدا');open.target='_blank';open.rel='noopener noreferrer';open.hidden=true;
   let frame=null, objectUrl=null, generation=0, controller=null, disposed=false, page=1;
-  const clear = () => {generation++;controller?.abort();controller=null;frame?.remove();frame=null;open.hidden=true;open.removeAttribute('href');if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}page=1;};
+  const clear = () => {generation++;controller?.abort();controller=null;frame?.remove();frame=null;open.hidden=true;open.removeAttribute('href');if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}page=1;root.dispatchEvent(new Event('uni-pdf-change'));};
   const show = blob => {
     objectUrl=env.URL.createObjectURL(blob.type==='application/pdf'?blob:new Blob([blob],{type:'application/pdf'}));
     frame=add('iframe','');frame.title='نمایش PDF';frame.style.width='100%';frame.style.height='70vh';frame.src=objectUrl+'#page=1';
     frame.addEventListener('error',()=>{status.textContent='نمایش PDF ناموفق بود؛ از پیوند باز کردن استفاده کنید.';});
     open.href=objectUrl;open.hidden=false;
   };
-  const load = async (blob, token) => {await assertPdf(blob);if(token!==generation||disposed)return;show(blob);status.textContent='PDF آمادهٔ نمایش است؛ در صورت عدم پشتیبانی مرورگر از پیوند باز کردن استفاده کنید.';};
+  const load = async (blob, token) => {await assertPdf(blob);if(token!==generation||disposed)return;show(blob);status.textContent='PDF آمادهٔ نمایش است؛ در صورت عدم پشتیبانی مرورگر از پیوند باز کردن استفاده کنید.';root.dispatchEvent(new Event('uni-pdf-change'));};
   const update = async () => {
     clear();input.value='';official.hidden=true;official.removeAttribute('href');
     const access=pdfAccess(entries.find(s=>s.id===select.value),base);
@@ -66,5 +66,5 @@ export function renderPdfPanel(root, view, course, base, env = window) {
     try{await load(file,token);}catch{if(token===generation&&!disposed){clear();status.textContent='فایل PDF معتبر نیست یا خوانده نشد.';}}
   });
   update();
-  return {dispose(){if(disposed)return;disposed=true;clear();panel.remove();},setPage(next){if(!frame||!Number.isSafeInteger(next)||next<1)return false;if(next!==page){page=next;frame.src=objectUrl+'#page='+page;}return true;}};
+  return {dispose(){if(disposed)return;disposed=true;clear();panel.remove();},setPage(next,sourceId){if(!frame||(sourceId!==undefined&&select.value!==sourceId)||!Number.isSafeInteger(next)||next<1)return false;if(next!==page){page=next;frame.src=objectUrl+'#page='+page;}return true;}};
 }
