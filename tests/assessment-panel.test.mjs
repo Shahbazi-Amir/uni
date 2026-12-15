@@ -47,3 +47,5 @@ console.log('L02: raster figure access, provenance, unsafe paths and rights chec
 const scored={...choice,id:'one',points:3,lessonIds:['l1','l2']},unkeyed={...choice,id:'two',points:5,lessonIds:['l2'],officialSolution:{...choice.officialSolution,optionIndices:{}}};
 const b={all:()=>[scored,unkeyed]};assert.deepEqual(practiceQuestions(course,b,['l1','l2']).map(q=>q.id),['one','two']);assert.equal(practiceQuestions(course,b,[]).length,0);
 const summary=scoreSummary(course,[scored,unkeyed],'en',id=>({selection:[1],text:''}));assert.deepEqual(summary,{total:2,answered:2,keyed:1,correct:1,incorrect:0,unansweredKeyed:0,ungraded:1,unreadable:0,pointsEarned:3,pointsPossible:3,selfReviewed:0});assert.equal(scoreSummary(course,[scored],'en',()=>{throw Error('corrupt')}).unreadable,1);console.log('L02B: deduplicated lesson practice, keyed score denominator and unreadable responses passed');
+
+const unreadableScore=scoreSummary(course,[scored],'en',()=>{throw Error('corrupt')});assert.equal(unreadableScore.keyed,1);assert.equal(unreadableScore.pointsPossible,3);assert.equal(unreadableScore.unreadable,1);console.log('L02B: unreadable response retains score denominator');

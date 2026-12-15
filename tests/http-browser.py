@@ -23,8 +23,8 @@ def fixture(workspace, cid):
         (root/part).mkdir(parents=True, exist_ok=True)
     def source(sid, kind, **extra):
         return dict(id=sid, kind=kind, title=sid, institution='fixture', url='https://example.invalid/'+sid, reviewStatus='verified', publicationStatus='approved', rightsEvidence='technical test fixture', **extra)
-    sources = [source('slide','slide',assetPath='public-assets/slide.pdf'), source('track','podcast',assetPath='public-assets/track.wav',pdfSourceId='slide',timeline=[dict(start=0,end=1,page=1),dict(start=1,end=5,page=2)]), source('exam','exam'), source('answer','solution'), source('figure','figure',parentSourceId='exam',assetPath='public-assets/figure.png'), source('answer-figure','figure',parentSourceId='answer',assetPath='public-assets/answer.png'), source('missing-figure','figure',parentSourceId='exam',assetPath='public-assets/missing.png'), {**source('private-figure','figure',parentSourceId='exam',assetPath='public-assets/private.png'),'publicationStatus':'prohibited'}]
-    manifest = dict(schemaVersion=1,id=cid,title=dict(fa=cid,en=cid),status='draft',syllabus=[],lessons=[dict(id='same',title=dict(fa='same',en='same'),sourceIds=['slide','track'])],sourceRegistry='sources/registry.json',languages=['fa','en'],assessments=[dict(id='exam-1',kind='exam',sourceId='exam',questionIds=['q1'])])
+    sources = [source('slide','slide',assetPath='public-assets/slide.pdf'), source('track','podcast',assetPath='public-assets/track.wav',pdfSourceId='slide',timeline=[dict(start=0,end=1,page=1),dict(start=1,end=5,page=2)]), source('track-next','podcast',assetPath='public-assets/track.wav'), source('exam','exam'), source('answer','solution'), source('figure','figure',parentSourceId='exam',assetPath='public-assets/figure.png'), source('answer-figure','figure',parentSourceId='answer',assetPath='public-assets/answer.png'), source('missing-figure','figure',parentSourceId='exam',assetPath='public-assets/missing.png'), {**source('private-figure','figure',parentSourceId='exam',assetPath='public-assets/private.png'),'publicationStatus':'prohibited'}]
+    manifest = dict(schemaVersion=1,id=cid,title=dict(fa=cid,en=cid),status='draft',syllabus=[],lessons=[dict(id='same',title=dict(fa='same',en='same'),sourceIds=['slide','track','track-next'])],sourceRegistry='sources/registry.json',languages=['fa','en'],assessments=[dict(id='exam-1',kind='exam',sourceId='exam',questionIds=['q1'])])
     question = dict(id='q1',sourceId='exam',locator=dict(page=1,question=1),lessonIds=['same'],lessonEvidence=[dict(lessonId='same',sourceId='slide',locator=dict(page=1))],type='descriptive',points=1,original=dict(language='en',text='technical fixture',options=[],formula='x² < y & z',figures=[dict(sourceId='figure',locator=dict(page=1),caption=dict(en='Technical figure',fa='شکل آزمون')),dict(sourceId='missing-figure',locator=dict(page=1)),dict(sourceId='private-figure',locator=dict(page=1))]),translation=dict(language='fa',text='fixture',options=[],formula='x² < y',reviewStatus='verified'),officialSolution=dict(status='verified',sourceId='answer',locator=dict(page=1),text='answer en',translation='answer fa',formulas=dict(en='x = 1',fa='x = 1'),figures=[dict(sourceId='answer-figure',locator=dict(page=1))]),educationalExplanation=dict(text=None,origin=None,reviewStatus='pending'),publicationStatus='approved')
     for name,value in [('course.json',manifest),('sources/registry.json',sources),('questions/registry.json',[question])]:
         (root/name).write_text(json.dumps(value),encoding='utf-8')
@@ -106,6 +106,12 @@ def main():
             page.wait_for_function('document.querySelector("audio").readyState>=2')
             audio.evaluate('a=>{a.currentTime=1.5}');expect(page.locator('[data-sync-status]')).to_contain_text('صفحهٔ درخواستی: 2')
             assert frame.get_attribute('src').endswith('#page=2')
+            # Actual media ended event and autoplay on a second approved local HTTP track.
+            page.get_by_label('پخش خودکار بعدی').check()
+            audio.evaluate('a=>{window.endedTrack=a;a.currentTime=4.8;a.play().catch(()=>{})}')
+            expect(page.get_by_label('انتخاب پادکست')).to_have_value('track-next')
+            page.wait_for_function('document.querySelector("audio")?.currentTime>0 && !document.querySelector("audio").paused')
+            assert page.evaluate('endedTrack.paused && !endedTrack.hasAttribute("src")')
             page.locator('nav a').filter(has_text='exam').click()
             expect(page.locator('audio')).to_have_count(0)
             fa=page.locator('[data-assessment-panel] .assessment-language.fa');en=page.locator('[data-assessment-panel] .assessment-language.en')
