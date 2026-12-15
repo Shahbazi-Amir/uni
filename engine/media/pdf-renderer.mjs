@@ -12,6 +12,9 @@ async function pdfDocument(blob){
   const task=lib.getDocument({data:new Uint8Array(await blob.arrayBuffer()),cMapUrl:'/vendor/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/vendor/pdfjs/standard_fonts/',isEvalSupported:false,enableXfa:false,useSystemFonts:true});
   try{return {task,document:await task.promise};}catch(error){await task.destroy().catch(()=>{});throw error;}
 }
+export async function readPdfPageText(blob,number){
+  const {task,document}=await pdfDocument(blob);try{if(!Number.isSafeInteger(number)||number<1||number>document.numPages)throw Error('PDF page out of bounds');const page=await document.getPage(number),content=await page.getTextContent();return content.items.map(i=>typeof i.str==='string'?i.str+(i.hasEOL?'\n':' '):'').join('').trim();}finally{await task.destroy();}
+}
 export async function inspectPdfPages(blob){
   const {task,document}=await pdfDocument(blob);try{return document.numPages;}finally{await task.destroy();}
 }

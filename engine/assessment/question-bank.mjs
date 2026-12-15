@@ -44,6 +44,7 @@ export function createQuestionBank(course,records) {
     if(local){
       require(['exam','exercise'].includes(source.kind)&&localPage(source,q.locator.page)&&text(q.locator.question)&&q.publicationStatus==='prohibited'&&object(q.localReview)&&typeof q.localReview.original==='boolean'&&typeof q.localReview.solution==='boolean',at+'private source, locator or review invalid');
       require(q.translation?.reviewStatus!=='verified'||q.localReview.original,at+'review original first');
+      require(object(q.localReview.draft)&&q.localReview.draft.id===q.id&&q.localReview.draft.sourceId===q.sourceId,at+'private draft identity mismatch');
       require(['mcq','multi','tf','descriptive'].includes(q.type),at+'private question type invalid');
     }else require(q.localReview===undefined,at+'private review outside private context');
     const key=JSON.stringify([q.sourceId,q.locator.page??null,q.locator.question??null]);require(!origins.has(key),at+'duplicate original locator');origins.add(key);

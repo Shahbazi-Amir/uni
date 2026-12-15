@@ -100,7 +100,8 @@ export function renderLocalQuestionReview(root,view,record,env=window){
   const details=doc.createElement('details'),summary=doc.createElement('summary');summary.textContent='بازبینی بانک سؤال خصوصی';details.append(summary);section.append(details);
   const host=doc.createElement('div');details.append(host);
   const getSources=()=>record.sources.map(s=>({id:s.id,name:s.localFilename,role:s.localRole,solutionId:record.manifest.assessments.find(a=>a.sourceId===s.id)?.solutionSourceId??''}));
-  const editor=renderPrivateQuestionEditor(host,getSources,draftsFromRecord(record)),save=doc.createElement('button'),status=doc.createElement('p');save.type='button';save.textContent='ذخیره بازبینی بانک';status.setAttribute('role','status');details.append(save,status);
+  const getFile=async sid=>{const db=await openMediaDB(env.indexedDB);try{return await new Promise((resolve,reject)=>{const tx=db.transaction('files','readonly'),req=tx.objectStore('files').get([record.manifest.id,sid]);req.onsuccess=()=>resolve(req.result?.file);req.onerror=()=>reject(req.error);});}finally{db.close();}};
+  const editor=renderPrivateQuestionEditor(host,getSources,draftsFromRecord(record),getFile),save=doc.createElement('button'),status=doc.createElement('p');save.type='button';save.textContent='ذخیره بازبینی بانک';status.setAttribute('role','status');details.append(save,status);
   save.addEventListener('click',async()=>{save.disabled=true;try{await saveQuestionReview(env.indexedDB,record,editor.read());env.location.reload();}catch(e){status.textContent='ذخیره نشد؛ نسخه قبلی محفوظ است. '+e.message;save.disabled=false;}});
 }
 export async function listLocalCourses(indexedDB){return (await queryCourses(indexedDB,s=>s.getAll())).map(validateLocal).map(r=>r.manifest);}
@@ -148,7 +149,7 @@ export function renderCourseIntake(root,view,env=window){
       questionEditor?.refresh();
     };
     questionHost.replaceChildren();
-    questionEditor=renderPrivateQuestionEditor(questionHost,()=>rows.map(r=>({id:r.id,name:r.file.name,role:r.role.value,lesson:r.lesson.value,solutionId:r.solution?.value??''})));
+    questionEditor=renderPrivateQuestionEditor(questionHost,()=>rows.map(r=>({id:r.id,name:r.file.name,role:r.role.value,lesson:r.lesson.value,solutionId:r.solution?.value??''})),[],sid=>rows.find(r=>r.id===sid)?.file);
     for(const r of rows){r.role.addEventListener('change',updateSources);r.lesson.addEventListener('change',updateSources);r.solution?.addEventListener('change',()=>questionEditor.refresh());}
     updateSources();submit.disabled=!rows.length;
   });

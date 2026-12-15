@@ -1,4 +1,5 @@
 // Manual transcription and review, private only. No extraction service or generated answer.
+import {readPdfPageText} from '../media/pdf-renderer.mjs';
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
 const pageOk=(s,p)=>Number.isSafeInteger(p)&&p>=1&&p<=s?.localPageCount;
 const copy=v=>structuredClone(v);
@@ -43,7 +44,7 @@ export function buildPrivateQuestions(manifest,sources,drafts){
   return records;
 }
 export function draftsFromRecord(record){return record.questions.map(q=>copy(q.localReview.draft));}
-export function renderPrivateQuestionEditor(host,getSources,initial=[]){
+export function renderPrivateQuestionEditor(host,getSources,initial=[],getFile=null){
   const doc=host.ownerDocument,add=(tag,text,parent=host)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el;};
   const heading=add('h3','ثبت و بازبینی دستی سؤال / زیرسؤال'),hint=add('p','متن و گزینه‌ها را از صفحه واقعی وارد کنید؛ شماره زیرسؤال را عیناً بنویسید (مثلاً 2(b)). فقط موارد مقابله‌شده را علامت بزنید. ترجمه جداست؛ کلید نامعلوم خالی بماند. این تأیید شخصی است و مجوز انتشار نیست.');
   const rows=add('div',''),plus=add('button','افزودن سؤال',host);plus.type='button';
@@ -52,25 +53,30 @@ export function renderPrivateQuestionEditor(host,getSources,initial=[]){
   const opt=(el,v,label)=>{const o=add('option',label,el);o.value=v;};
   const select=(el,items,value,blank)=>{el.replaceChildren();opt(el,'',blank);for(const s of items)opt(el,s.id,s.name);if([...el.options].some(o=>o.value===value))el.value=value;};
   const num=el=>el.value===''?null:Number(el.value);
-  const number=(parent,label,value)=>field(parent,label,'input','number',value);
+  const number=(parent,label,value)=>{const el=field(parent,label,'input','number',value);el.step='any';return el;};
   const check=(parent,label,value)=>field(parent,label,'input','checkbox',value);
   const area=(parent,label,value)=>field(parent,label,'textarea','text',value);
+  function readPage(parent,label,getSource,getPage){if(!getFile)return;const button=add('button',label,parent);button.type='button';const result=add('pre','',parent);result.style.whiteSpace='pre-wrap';result.dataset.sourcePageText='';button.addEventListener('click',async()=>{button.disabled=true;result.textContent='در حال خواندن صفحه…';const sid=getSource(),p=getPage();try{const file=await getFile(sid);if(!file)throw Error('Missing local source');const content=await readPdfPageText(file,p);result.textContent=content||'صفحه لایهٔ متن خواندنی ندارد؛ اصل PDF را دستی بررسی کنید.';}catch{result.textContent='خواندن صفحه ممکن نیست؛ شماره صفحه و فایل را بررسی کنید.';}finally{button.disabled=false;}});}
+
   function append(d={}){
     const id=d.id??'q-'+crypto.randomUUID(),card=add('fieldset','',rows);card.dataset.privateQuestion=id;add('legend','سؤال '+(++next),card);
     const source=field(card,'سند صورت سؤال','select'),page=number(card,'صفحه صورت سؤال',d.page),numberField=field(card,'شماره سؤال یا زیرسؤال','input','text',d.number),type=field(card,'نوع سؤال واردشده','select'),points=number(card,'بارم (اختیاری)',d.points);
     for(const [v,t] of [['descriptive','تشریحی'],['mcq','تک‌گزینه‌ای'],['multi','چندگزینه‌ای'],['tf','درست/غلط']])opt(type,v,t);type.value=d.type??'descriptive';
+    readPage(card,'خواندن متن صفحه صورت سؤال',()=>source.value,()=>num(page));
     const en=area(card,'متن اصلی انگلیسی',d.en),enOptions=area(card,'گزینه‌های اصلی، هر گزینه یک خط',d.enOptions),original=check(card,'صورت و گزینه‌ها با PDF مقابله شدند',d.originalReviewed);
     const fa=area(card,'ترجمه فارسی',d.fa),faOptions=area(card,'گزینه‌های فارسی، هر گزینه یک خط',d.faOptions),translated=check(card,'ترجمه و گزینه‌های فارسی بازبینی شدند',d.translationReviewed);
     const eHost=add('div','',card),ePlus=add('button','افزودن شاهد درس',card);ePlus.type='button';let evidences=[];
     function evidence(e={}){
       const box=add('fieldset','',eHost);add('legend','شاهد اسلاید درس',box);const slide=field(box,'اسلاید شاهد','select'),p=number(box,'صفحه اسلاید شاهد',e.page),excerpt=area(box,'عبارت شاهد از اسلاید',e.excerpt),reviewed=check(box,'ارتباط سؤال با اسلاید مقابله شد',e.reviewed),remove=add('button','حذف این شاهد از پیش‌نویس',box);remove.type='button';
+      readPage(box,'خواندن متن صفحه شاهد',()=>slide.value,()=>num(p));for(const el of [slide,p,excerpt]){el.addEventListener('input',()=>{reviewed.checked=false;});el.addEventListener('change',()=>{reviewed.checked=false;});}
       select(slide,getSources().filter(s=>s.role==='slide'),e.sourceId,'انتخاب اسلاید');const r={slide,p,excerpt,reviewed};evidences.push(r);remove.addEventListener('click',()=>{evidences=evidences.filter(x=>x!==r);box.remove();});
     }
     for(const e of d.evidence??[])evidence(e);ePlus.addEventListener('click',()=>evidence());
     const solutionBox=add('fieldset','',card);add('legend','پاسخنامه مرتبط (اختیاری)',solutionBox);const link=add('p','',solutionBox),so=d.solution??{};
     const sp=number(solutionBox,'صفحه پاسخنامه',so.page),sn=field(solutionBox,'شماره سؤال در پاسخنامه','input','text',so.number),se=area(solutionBox,'متن یا عبارت اصلی پاسخنامه',so.en),sf=area(solutionBox,'ترجمه پاسخنامه',so.fa),ek=field(solutionBox,'شماره گزینه درست انگلیسی (۱ به بالا)','input','text',so.enKey),fk=field(solutionBox,'شماره گزینه درست فارسی (۱ به بالا)','input','text',so.faKey),sr=check(solutionBox,'پاسخ و کلید واردشده با پاسخنامه مقابله شدند',so.reviewed),st=check(solutionBox,'ترجمه پاسخنامه بازبینی شد',so.translationReviewed);
-    const updateLink=()=>{const x=getSources().find(s=>s.id===source.value),answer=getSources().find(s=>s.id===x?.solutionId);link.textContent=answer?'پاسخنامه پیوندخورده: '+answer.name:'پاسخنامه پیوندخورده موجود نیست؛ پاسخ تأیید نشود.';};
-    source.addEventListener('change',()=>{original.checked=translated.checked=sr.checked=st.checked=false;updateLink();});
+    const updateLink=()=>{const x=getSources().find(s=>s.id===source.value),answer=getSources().find(s=>s.id===x?.solutionId);if(lastAnswerId!==undefined&&lastAnswerId!==(answer?.id??'')){sr.checked=st.checked=false;}lastAnswerId=answer?.id??'';link.textContent=answer?'پاسخنامه پیوندخورده: '+answer.name:'پاسخنامه پیوندخورده موجود نیست؛ پاسخ تأیید نشود.';};
+    readPage(solutionBox,'خواندن متن صفحه پاسخنامه',()=>getSources().find(s=>s.id===source.value)?.solutionId,()=>num(sp));
+    let lastAnswerId;source.addEventListener('change',()=>{original.checked=translated.checked=sr.checked=st.checked=false;updateLink();});
     for(const el of [page,numberField,type,en,enOptions])el.addEventListener('input',()=>{original.checked=translated.checked=sr.checked=false;});
     for(const el of [fa,faOptions])el.addEventListener('input',()=>{translated.checked=false;sr.checked=false;});
     for(const el of [sp,sn,se,ek,fk])el.addEventListener('input',()=>{sr.checked=false;});
