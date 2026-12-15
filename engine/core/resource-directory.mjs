@@ -22,7 +22,7 @@ export function renderResourceDirectory(root,view,course){
   const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.resourceDirectory='';root.querySelector('main').append(panel);
   const add=(tag,text,parent=panel)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el;};
   add('h2',view.lesson?'منابع همین درس':'جست‌وجوی منابع ثبت‌شده');add('p','جست‌وجو در فهرست محلی، نه اینترنت. پیوند فقط با انتخاب شما باز می‌شود.');
-  const input=add('input','');input.type='search';input.setAttribute('aria-label','جست‌وجوی منابع');const list=add('div',''),count=add('p','');count.setAttribute('role','status');
+  const input=add('input','');input.type='search';input.placeholder='عنوان، نام فایل، دانشگاه یا درس';input.setAttribute('aria-label','جست‌وجوی منابع');const list=add('div',''),count=add('p','');count.setAttribute('role','status');
   const render=()=>{list.replaceChildren();const results=searchSources(course,input.value,view.lesson?.id??null);count.textContent=results.length+' منبع';
     for(const s of results){const row=add('article','',list);row.dataset.resourceId=s.id;add('h3',s.title||s.id,row);add('p',[s.kind,s.institution,s.year,s.term,s.localOrigin].filter(Boolean).join(' · '),row);
       add('small',s.localRole==='link'?'پیوند معرفی‌شده توسط کاربر؛ اصالت علمی مستقل تأیید نشده است.':s.publicationStatus==='prohibited'?'خصوصی؛ مجوز انتشار ندارد.':s.reviewStatus+' / '+s.publicationStatus,row);

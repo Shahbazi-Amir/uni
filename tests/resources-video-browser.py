@@ -1,5 +1,5 @@
 """Local video and resource directory, representative generated video fixture."""
-import io, wave, shutil, subprocess, sys, tempfile
+import base64, hashlib, io, wave, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
@@ -22,10 +22,11 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);return page
     try:
         page=open_page(launch())
-        # Create a seekable finite-duration video using the runner's ffmpeg, not a UNI runtime dependency.
-        ffmpeg=shutil.which('ffmpeg');assert ffmpeg,'Runner lacks ffmpeg'
+        # Generated red 160x120 VP8, 8 s, no course content or runner dependencies.
         clip=root/'lecture-original.webm'
-        subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','color=c=red:s=160x120:r=10:d=8','-c:v','libvpx','-threads','1','-y',str(clip)],check=True,timeout=20)
+        raw=base64.b64decode((ROOT/'tests/fixtures/red-8s.webm.b64').read_text(),validate=True)
+        assert hashlib.sha256(raw).hexdigest()=='86fc35d28e6554901d36e53345a04544882db948dc12ff787b646aa4e2684857'
+        clip.write_bytes(raw)
         intake=page.locator('[data-course-intake]');intake.get_by_label('عنوان دوره جدید').fill('Video fixture')
         intake.get_by_label('فایل‌های دوره جدید').set_input_files([dict(name=clip.name,mimeType='video/webm',buffer=clip.read_bytes()),dict(name='voice.wav',mimeType='audio/wav',buffer=wav.getvalue())])
         expect(intake.get_by_label('نوع منبع lecture-original.webm')).to_have_value('video')

@@ -113,8 +113,8 @@ export function renderLocalReferenceEditor(root,view,record,env=window){
   const panel=root.ownerDocument.createElement('section');panel.className='card';panel.dataset.referenceEditor='';root.querySelector('main').append(panel);
   const add=(tag,text,parent=panel)=>{const el=root.ownerDocument.createElement(tag);el.textContent=text;parent.append(el);return el;};
   add('h2','افزودن پیوند به دورهٔ موجود');add('p','پیوند و منشأ را خودتان معرفی کنید. هیچ درخواست خارجی یا تأیید علمی خودکار انجام نمی‌شود.');
-  const form=add('form',''),input=(label,type='text')=>{const el=add('input','',form);el.type=type;el.required=true;el.setAttribute('aria-label',label);return el;};
-  const title=input('عنوان پیوند جدید'),url=input('نشانی پیوند جدید','url'),origin=input('منشأ پیوند جدید'),pick=add('select','',form);pick.setAttribute('aria-label','درس پیوند جدید');for(const l of record.manifest.lessons){const o=add('option',l.title.fa,pick);o.value=l.id;}
+  const form=add('form',''),input=(label,type='text')=>{const wrap=add('label',label+' ',form);wrap.style.display='block';const el=add('input','',wrap);el.type=type;el.required=true;el.setAttribute('aria-label',label);return el;};
+  const title=input('عنوان پیوند جدید'),url=input('نشانی پیوند جدید','url'),origin=input('منشأ پیوند جدید'),pick=add('select','',add('label','درس پیوند جدید ',form));pick.setAttribute('aria-label','درس پیوند جدید');for(const l of record.manifest.lessons){const o=add('option',l.title.fa,pick);o.value=l.id;}
   const submit=add('button','ثبت پیوند در دوره',form),status=add('p','',form);submit.type='submit';status.setAttribute('role','status');
   form.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{const next=addLocalReference(record,{id:'link-'+crypto.randomUUID(),title:title.value,url:url.value,origin:origin.value,lessonId:pick.value});await updateLocalRecord(env.indexedDB,record,next);env.location.reload();}catch(e){status.textContent='پیوند ثبت نشد؛ نسخه قبلی محفوظ است. '+e.message;submit.disabled=false;}});
 }
@@ -148,7 +148,7 @@ export function renderCourseIntake(root,view,env=window){
   add('legend','پیوند منابع تکمیلی (اختیاری)',linkHost);add('p','نشانی و منشأ واقعی را خودتان وارد کنید؛ پیوند خصوصی است و مستقلاً بررسی نمی‌شود.',linkHost);
   const linkRows=add('div','',linkHost),linkPlus=add('button','افزودن پیوند منبع',linkHost);linkPlus.type='button';
   const updateSubmit=()=>{submit.disabled=!rows.length&&!links.length;};
-  linkPlus.addEventListener('click',()=>{const row=add('div','',linkRows),name=labelInput('عنوان منبع پیوندی',row),url=labelInput('نشانی منبع پیوندی',row,'url'),origin=labelInput('منشأ یا شاهد پیوند',row),lesson=labelInput('درس منبع پیوندی',row),remove=add('button','حذف پیوند از پیش‌نویس',row);lesson.value='درس ۱';remove.type='button';const link={id:'link-'+crypto.randomUUID(),name,url,origin,lesson};links.push(link);remove.addEventListener('click',()=>{links=links.filter(x=>x!==link);row.remove();updateSubmit();});updateSubmit();});
+  linkPlus.addEventListener('click',()=>{const row=add('div','',linkRows),name=labelInput('عنوان منبع پیوندی',add('label','عنوان ',row)),url=labelInput('نشانی منبع پیوندی',add('label','نشانی ',row),'url'),origin=labelInput('منشأ یا شاهد پیوند',add('label','منشأ ',row)),lesson=labelInput('درس منبع پیوندی',add('label','درس ',row)),remove=add('button','حذف پیوند از پیش‌نویس',row);lesson.value='درس ۱';remove.type='button';const link={id:'link-'+crypto.randomUUID(),name,url,origin,lesson};links.push(link);remove.addEventListener('click',()=>{links=links.filter(x=>x!==link);row.remove();updateSubmit();});updateSubmit();});
   const option=(select,value,text)=>{const o=add('option',text,select);o.value=value;};
   const number=(label,parent,value)=>{const el=labelInput(label,parent,'number');el.step='any';if(value!==undefined)el.value=String(value);return el;};
   files.addEventListener('change',()=>{
