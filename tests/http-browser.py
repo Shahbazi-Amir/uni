@@ -90,6 +90,7 @@ def main():
             page.locator('[data-assessment-panel] .assessment-language.fa').get_by_label('پاسخ شخصی',exact=True).fill('official fa')
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer').fill('official en')
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Self-assessment').select_option('partial')
+            assert page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")==saved, 'Study state changed during assessment/private activity'
             page.locator('nav a').filter(has_text='داشبورد').click();study_panel.get_by_label('محل یادداشت',exact=True).fill('fixture page');study_panel.get_by_label('متن یادداشت').fill('center persisted');study_panel.get_by_role('button',name='ثبت یادداشت مرکز').click();expect(study_panel.locator('[data-all-notes]')).to_contain_text('center persisted')
             page.locator('nav a').filter(has_text='same').click();expect(page.locator('#study-note')).to_have_value('fixture A');saved=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
             before_reload=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
@@ -147,6 +148,14 @@ def main():
             page.wait_for_function('document.querySelector(".assessment-language.fa .assessment-answer img")?.naturalWidth===1')
             expect(en.locator('.assessment-answer img')).to_have_count(0)
             fa.get_by_role('button',name='جواب').click();expect(fa.locator('.assessment-answer img')).to_have_count(0)
+            page.locator('nav a').filter(has_text='آزمون جامع تمرینی').click();panel=page.locator('[data-assessment-panel]')
+            panel.get_by_label('پنهان‌بودن پاسخ تا گزارش نمره').check();panel.get_by_role('button',name='شروع آزمون تمرینی').click()
+            expect(panel.get_by_label('Your answer')).to_have_value('');expect(panel.get_by_role('button',name='Solution')).to_be_disabled();panel.get_by_label('Your answer').fill('independent attempt')
+            attempt_id=panel.get_by_label('نوبت‌های آزمون').input_value();assert attempt_id
+            page.reload();expect(panel.get_by_label('نوبت‌های آزمون')).to_be_visible();panel.get_by_label('نوبت‌های آزمون').select_option(attempt_id);panel.get_by_role('button',name='بازگشایی نوبت').click();expect(panel.get_by_label('Your answer')).to_have_value('independent attempt')
+            page.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='گزارش پاسخ‌ها و نمره').click();expect(panel.locator('[data-attempt-status]')).to_contain_text('ثبت نهایی');expect(panel.get_by_role('button',name='Solution')).to_be_enabled();assert panel.get_by_label('Your answer').get_attribute('readonly') is not None
+            panel.get_by_role('button',name='شروع آزمون تمرینی').click();expect(panel.get_by_label('Your answer')).to_have_value('');assert panel.get_by_label('نوبت‌های آزمون').input_value()!=attempt_id
+            page.locator('nav a').filter(has_text='exam').click();expect(en.get_by_label('Your answer')).to_have_value('official en')
             second=context.new_page();open_course(second,url)
             second.wait_for_function('document.querySelector("audio")?.readyState>=2')
             second.locator('audio').evaluate('a=>{window.prior=a;a.play().catch(()=>{})}');second.wait_for_function('prior.currentTime>0 && !prior.paused')
@@ -154,7 +163,7 @@ def main():
             assert second.evaluate('prior.paused && !prior.hasAttribute("src")')
             page.close();second.close()
             url=launch('fixture-b');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('');expect(page.locator('[data-personal-question]')).to_have_count(0);expect(page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer')).to_have_value('');exit_course(page);page.close()
-            url=launch('fixture-a');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('fixture A');expect(page.locator('[data-personal-panel]').get_by_label('Personal question response')).to_have_value('personal en');expect(page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer')).to_have_value('official en');exit_course(page)
+            url=launch('fixture-a');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('fixture A');expect(page.locator('[data-personal-panel]').get_by_label('Personal question response')).to_have_value('personal en');expect(page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer')).to_have_value('official en');page.locator('nav a').filter(has_text='آزمون جامع تمرینی').click();panel=page.locator('[data-assessment-panel]');panel.get_by_label('نوبت‌های آزمون').select_option(attempt_id);panel.get_by_role('button',name='بازگشایی نوبت').click();expect(panel.get_by_label('Your answer')).to_have_value('independent attempt');expect(panel.locator('[data-attempt-status]')).to_contain_text('ثبت نهایی');exit_course(page)
             assert not errors,errors
             assert not external,external
         finally:

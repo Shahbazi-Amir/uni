@@ -20,10 +20,12 @@ export function gradeSelection(key,selection){
   if(!Array.isArray(key)||!key.length||!Array.isArray(selection)||!selection.length)return null;
   const chosen=new Set(selection);return chosen.size===selection.length&&chosen.size===key.length&&key.every(i=>chosen.has(i));
 }
-export function practiceQuestions(course,bank,lessonIds,{type='all',limit=null}={}){
+export function practiceQuestions(course,bank,lessonIds,{type='all',limit=null,order=course.manifest?.practice?.order??'bank',random=Math.random}={}){
   const selected=new Set(lessonIds);
   if(!['all','mcq','multi','tf','descriptive'].includes(type)||limit!==null&&(!Number.isSafeInteger(limit)||limit<1))throw Error('Invalid practice filter');
   const result=bilingualQuestions(course,bank.all().filter(q=>q.lessonIds.some(id=>selected.has(id))&&(type==='all'||q.type===type)));
+  if(!['bank','shuffle'].includes(order))throw Error('Invalid practice order');
+  if(order==='shuffle')for(let i=result.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}
   return limit===null?result:result.slice(0,limit);
 }
 export function scoreSummary(course,records,lang,read){
@@ -63,7 +65,7 @@ export function assessmentDocuments(course,assessment,records){
   const solutions=[...candidates].map(id=>source(course,id)).filter(s=>s?.reviewStatus==='verified'&&['solution','solutions','answer-key','answer_key','official-solution'].includes(s.kind));
   return {original:original?.reviewStatus==='rejected'?[]:original?[original]:[],solution:solutions};
 }
-export function renderAssessment(root,view,course,bank,base,env=window,activity=null){
+export function renderAssessment(root,view,course,bank,base,env=window,activity=null,attemptStore=null){
   const group=view.assessment,lesson=view.lesson,practice=view.practice===true;
   if(!group&&!lesson&&!practice)return {dispose(){}};
   const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.assessmentPanel='';panel.style.marginTop='12px';root.querySelector('main').append(panel);
@@ -74,11 +76,11 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
   const modes=add('div','',header);modes.className='assessment-modes';
   const body=add('div','');let token=0,controller=null,objectUrl=null,disposed=false,mode=null;
   const files=new Map(),buttons=new Map(),documents=group?assessmentDocuments(course,group,all):{};
-  const responses=new Map();let lockSolutions=false;const lockedToggles=[];
+  const responses=new Map();let lockSolutions=false,attemptId=null,submitted=false;const lockedToggles=[],failedWrites=new Set();
   const report=add('div','',header);report.dataset.scoreReport='';
   const summarize=()=>{report.replaceChildren();for(const lang of ['fa','en']){const r=scoreSummary(course,cards,lang,(id,l)=>responses.get(id+':'+l)?.());const p=add('p',(lang==='fa'?'فارسی':'English')+' · پاسخ / Answered: '+r.answered+'/'+r.total+' · درست / Correct: '+r.correct+'/'+r.keyed+' · امتیاز کلیددار / Keyed points: '+(r.unreadable?'— (incomplete)':r.pointsEarned+'/'+r.pointsPossible)+' · بی‌کلید / Ungraded: '+r.ungraded+' · خطای خواندن / Unreadable: '+r.unreadable+' · خودارزیابی / Self-reviewed: '+r.selfReviewed,report);p.dataset.scoreLang=lang;}};
-  const scoreBtn=add('button','گزارش پاسخ‌ها و نمره',header);scoreBtn.type='button';scoreBtn.hidden=true;scoreBtn.addEventListener('click',()=>{lockSolutions=false;for(const toggle of lockedToggles)toggle.disabled=false;summarize();});
-  const clear=()=>{lockedToggles.length=0;responses.clear();report.replaceChildren();scoreBtn.hidden=true;token++;controller?.abort();controller=null;body.replaceChildren();if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}};
+  const scoreBtn=add('button','گزارش پاسخ‌ها و نمره',header);scoreBtn.type='button';scoreBtn.hidden=true;scoreBtn.addEventListener('click',()=>{if(practice&&attemptId&&!submitted){if(failedWrites.size){attemptStatus.textContent='ابتدا خطای ذخیره پاسخ را برطرف کنید.';return;}if(!doc.defaultView.confirm('آزمون ثبت نهایی شود؟ پاسخ‌ها پس از آن قابل تغییر نیستند.'))return;try{attemptStore.submit(attemptId);activate(attemptId);}catch{attemptStatus.textContent='ثبت نهایی ناموفق؛ داده قبلی محفوظ است.';}return;}lockSolutions=false;for(const toggle of lockedToggles)toggle.disabled=false;summarize();});
+  const clear=()=>{failedWrites.clear();lockedToggles.length=0;responses.clear();report.replaceChildren();scoreBtn.hidden=true;token++;controller?.abort();controller=null;body.replaceChildren();if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}};
   const available=key=>key==='bilingual'?cards.length>0:files.has(key)||(documents[key]??[]).some(s=>['asset','link'].includes(pdfAccess(s,base).mode));
   const updateButtons=()=>{for(const [key,b] of buttons){b.disabled=!available(key);b.setAttribute('aria-pressed',String(mode===key));}};
   const provenance=q=>{const s=source(course,q.sourceId);return [s?.title,s?.institution,s?.year,s?.term,q.locator.question!=null?'Q '+q.locator.question:null,q.locator.page!=null?'p '+q.locator.page:null,q.points!=null?q.points+' pts':null].filter(v=>v!=null&&v!=='').join(' · ');};
@@ -97,6 +99,9 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
       img.src=url;
     }
   };
+  let attemptStatus,history;
+  const refreshHistory=()=>{if(!history||!attemptStore)return;history.replaceChildren();const blank=add('option','انتخاب نوبت ذخیره‌شده',history);blank.value='';for(const a of attemptStore.list()){const o=add('option',a.createdAt+' · '+a.count+' · '+(a.submittedAt?'ثبت نهایی':'در جریان'),history);o.value=a.id;}history.value=attemptId??'';};
+  const activate=id=>{const opened=attemptStore.open(id);clear();attemptId=id;submitted=opened.attempt.submittedAt!==null;lockSolutions=opened.attempt.hideSolutions&&!submitted;all=cards=opened.records;count.textContent='سؤال‌های مجاز منتخب: '+cards.length;attemptStatus.textContent=submitted?'نوبت ثبت نهایی شده است.':'نوبت مستقل ذخیره می‌شود.';refreshHistory();renderCards();if(submitted)summarize();};
   const renderCards=()=>{
     scoreBtn.hidden=!cards.length;
     if(!cards.length)add('p','کارت دوزبانهٔ تأییدشده موجود نیست.',body);
@@ -110,26 +115,26 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
         addFormula(content.formula,box);
         addFigures(q,q.original.figures,lang,box);
         const labels=content.options.map(optionText),key=officialOptionKey(course,q,lang),selected=new Set(),opts=[];
-        let savedText='',selfGrade,readOk=true;
+        let savedText='',selfGrade,readOk=true,expectedResponse;
         const status=add('small','',box);status.setAttribute('role','status');status.dataset.answerStorage='';
-        try{if(activity){const saved=activity.getAnswer(q.id,lang);saved.selection.forEach(i=>selected.add(i));savedText=saved.text;selfGrade=saved.selfGrade;}else status.textContent=lang==='fa'?'پاسخ فقط در این نما می‌ماند.':'Response is temporary.';}catch{readOk=false;status.textContent=lang==='fa'?'خواندن پاسخ ذخیره‌شده ناموفق بود؛ دادهٔ قبلی محفوظ است.':'Saved response unreadable; original retained.';}
+        try{if(practice?attemptId:activity){const saved=practice?attemptStore.getAnswer(attemptId,q.id,lang):activity.getAnswer(q.id,lang);expectedResponse=saved;saved.selection.forEach(i=>selected.add(i));savedText=saved.text;selfGrade=saved.selfGrade;}else status.textContent=lang==='fa'?'پاسخ فقط در این نما می‌ماند.':'Response is temporary.';}catch{readOk=false;status.textContent=lang==='fa'?'خواندن پاسخ ذخیره‌شده ناموفق بود؛ دادهٔ قبلی محفوظ است.':'Saved response unreadable; original retained.';}
         const current=()=>({selection:[...selected],text:savedText,...(selfGrade===undefined?{}:{selfGrade})});
         responses.set(q.id+':'+lang,()=>{if(!readOk)throw Error('Unreadable');return current();});
-        const persist=()=>{report.replaceChildren();if(!activity)return true;if(!readOk)return false;try{activity.saveAnswer(q.id,lang,current());status.textContent=lang==='fa'?'ذخیره شد.':'Saved.';return true;}catch{status.textContent=lang==='fa'?'ذخیره نشد؛ پاسخ را نگه دارید.':'Not saved; retain your response.';return false;}};
+        const persist=()=>{report.replaceChildren();const responseId=q.id+':'+lang;if(practice?!attemptId:!activity)return true;if(!readOk||submitted)return false;try{if(practice){attemptStore.saveAnswer(attemptId,q.id,lang,current(),expectedResponse);expectedResponse=current();}else activity.saveAnswer(q.id,lang,current());failedWrites.delete(responseId);status.textContent=lang==='fa'?'ذخیره شد.':'Saved.';return true;}catch{failedWrites.add(responseId);status.textContent=lang==='fa'?'ذخیره نشد؛ پاسخ را نگه دارید.':'Not saved; retain your response.';return false;}};
         if(labels.length){
           if(choiceTypes.includes(q.type)&&labels.every(v=>v!==null)){
             const list=add('div','',box);list.className='assessment-options';list.setAttribute('role','group');list.setAttribute('aria-label',lang==='fa'?'گزینه‌ها':'Options');
-            labels.forEach((v,i)=>{const b=add('button',v,list);b.type='button';b.className='assessment-option';b.setAttribute('aria-pressed',String(selected.has(i)));opts.push(b);b.addEventListener('click',()=>{const had=selected.has(i);if(q.type!=='multi')selected.clear();if(had)selected.delete(i);else selected.add(i);persist();refresh();});});
+            labels.forEach((v,i)=>{const b=add('button',v,list);b.type='button';b.className='assessment-option';b.disabled=submitted;b.setAttribute('aria-pressed',String(selected.has(i)));opts.push(b);b.addEventListener('click',()=>{const had=selected.has(i);if(q.type!=='multi')selected.clear();if(had)selected.delete(i);else selected.add(i);persist();refresh();});});
           }else{const list=add('ul','',box);for(const v of labels)if(v!==null)add('li',v,list);}
         }else if(q.type==='descriptive'){
-          const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';entry.value=savedText;
+          const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';entry.value=savedText;entry.readOnly=submitted;
           const self=add('select','',box);self.setAttribute('aria-label',lang==='fa'?'خودارزیابی پاسخ':'Self-assessment');
-          for(const [value,fa,en] of [['','ارزیابی نشده','Not reviewed'],['good','درست','Good'],['partial','ناقص','Partial'],['poor','نیازمند بازبینی','Needs review']]){const opt=add('option',lang==='fa'?fa:en,self);opt.value=value;}self.value=selfGrade??'';self.disabled=!savedText.trim()||!readOk;
+          for(const [value,fa,en] of [['','ارزیابی نشده','Not reviewed'],['good','درست','Good'],['partial','ناقص','Partial'],['poor','نیازمند بازبینی','Needs review']]){const opt=add('option',lang==='fa'?fa:en,self);opt.value=value;}self.value=selfGrade??'';self.disabled=submitted||!savedText.trim()||!readOk;
           self.addEventListener('change',()=>{selfGrade=self.value||undefined;persist();});
-          entry.addEventListener('input',()=>{savedText=entry.value;selfGrade=undefined;self.value='';self.disabled=!savedText.trim()||!readOk;persist();});
-          if(practice){const reset=add('button',lang==='fa'?'پاک‌کردن این پاسخ':'Clear this response',box);reset.type='button';reset.addEventListener('click',()=>{if(!readOk||!doc.defaultView.confirm(lang==='fa'?'فقط این پاسخ پاک شود؟':'Clear only this response?'))return;const old=savedText,oldGrade=selfGrade;savedText='';selfGrade=undefined;if(persist()){entry.value='';self.value='';self.disabled=true;}else{savedText=old;selfGrade=oldGrade;}});}
+          entry.addEventListener('input',()=>{savedText=entry.value;selfGrade=undefined;self.value='';self.disabled=submitted||!savedText.trim()||!readOk;persist();});
+          if(practice&&!submitted){const reset=add('button',lang==='fa'?'پاک‌کردن این پاسخ':'Clear this response',box);reset.type='button';reset.addEventListener('click',()=>{if(!readOk||!doc.defaultView.confirm(lang==='fa'?'فقط این پاسخ پاک شود؟':'Clear only this response?'))return;const old=savedText,oldGrade=selfGrade;savedText='';selfGrade=undefined;if(persist()){entry.value='';self.value='';self.disabled=true;}else{savedText=old;selfGrade=oldGrade;}});}
         }
-        if(practice&&opts.length){const reset=add('button',lang==='fa'?'پاک‌کردن این پاسخ':'Clear this response',box);reset.type='button';reset.addEventListener('click',()=>{if(!readOk||!doc.defaultView.confirm(lang==='fa'?'فقط این پاسخ پاک شود؟':'Clear only this response?'))return;const old=[...selected];selected.clear();if(!persist())old.forEach(i=>selected.add(i));refresh();});}
+        if(practice&&!submitted&&opts.length){const reset=add('button',lang==='fa'?'پاک‌کردن این پاسخ':'Clear this response',box);reset.type='button';reset.addEventListener('click',()=>{if(!readOk||!doc.defaultView.confirm(lang==='fa'?'فقط این پاسخ پاک شود؟':'Clear only this response?'))return;const old=[...selected];selected.clear();if(!persist())old.forEach(i=>selected.add(i));refresh();});}
         const answer=answerText(course,q,lang),toggle=add('button',lang==='fa'?'جواب':'Solution',box);toggle.type='button';toggle.setAttribute('aria-expanded','false');const sol=q.officialSolution,solutionApproved=sol.status==='verified'&&panelApproved(source(course,sol.sourceId));
         const formula=solutionApproved?sol.formulas?.[lang]:null,figures=solutionApproved?(sol.figures??[]):[];
         toggle.disabled=answer===null&&key===null&&!nonblank(formula)&&!figures.length;
@@ -167,10 +172,13 @@ export function renderAssessment(root,view,course,bank,base,env=window,activity=
   }else if(practice){
     scoreBtn.hidden=true;const picker=add('fieldset','',header);add('legend','انتخاب درس‌ها',picker);const checks=[];
     for(const l of course.manifest.lessons){const label=add('label','',picker);label.style.display='block';const input=add('input','',label);input.type='checkbox';input.value=l.id;input.checked=true;add('span',l.title.fa+' / '+l.title.en,label);checks.push(input);}
+    const groups=course.manifest.practice?.groups??[];if(groups.length){const preset=add('select','',picker);preset.setAttribute('aria-label','گروه درس آزمون');const o=add('option','انتخاب دستی',preset);o.value='';for(const g of groups){const opt=add('option',g.title.fa,preset);opt.value=g.id;}preset.addEventListener('change',()=>{const g=groups.find(g=>g.id===preset.value);if(g)for(const check of checks)check.checked=g.lessonIds.includes(check.value);});for(const check of checks)check.addEventListener('change',()=>{preset.value='';});}
+    attemptStatus=add('p','',picker);attemptStatus.dataset.attemptStatus='';
+    if(attemptStore){history=add('select','',picker);history.setAttribute('aria-label','نوبت‌های آزمون');const resume=add('button','بازگشایی نوبت',picker);resume.type='button';resume.addEventListener('click',()=>{try{activate(history.value);}catch{attemptStatus.textContent='بازگشایی ممکن نیست؛ نوبت اصلی محفوظ است.';}});try{refreshHistory();}catch{attemptStatus.textContent='خواندن نوبت‌ها ناموفق؛ داده قبلی محفوظ است.';}}else attemptStatus.textContent='این تمرین موقت است و پاسخ مشترک را تغییر نمی‌دهد.';
     const typeLabel=add('label','نوع سؤال ',picker),type=add('select','',typeLabel);type.setAttribute('aria-label','نوع سؤال آزمون');for(const [v,t] of [['all','همه'],['mcq','تک‌گزینه‌ای'],['multi','چندگزینه‌ای'],['tf','درست/غلط'],['descriptive','تشریحی']]){const opt=add('option',t,type);opt.value=v;}
     const limitLabel=add('label',' تعداد سؤال ',picker),limit=add('select','',limitLabel);limit.setAttribute('aria-label','تعداد سؤال آزمون');for(const v of ['all','10','20','30','50']){const opt=add('option',v==='all'?'همه':v,limit);opt.value=v;}
     const lockLabel=add('label',' پنهان‌بودن پاسخ تا گزارش نمره',picker),lock=add('input','',lockLabel);lock.type='checkbox';lock.setAttribute('aria-label','پنهان‌بودن پاسخ تا گزارش نمره');
-    const start=add('button','شروع آزمون تمرینی',picker);start.type='button';start.addEventListener('click',()=>{clear();lockSolutions=lock.checked;all=practiceQuestions(course,bank,checks.filter(x=>x.checked).map(x=>x.value),{type:type.value,limit:limit.value==='all'?null:Number(limit.value)});cards=all;count.textContent='سؤال‌های مجاز منتخب: '+cards.length;renderCards();});
+    const start=add('button','شروع آزمون تمرینی',picker);start.type='button';start.addEventListener('click',()=>{const selected=practiceQuestions(course,bank,checks.filter(x=>x.checked).map(x=>x.value),{type:type.value,limit:limit.value==='all'?null:Number(limit.value)});if(attemptStore&&selected.length){try{activate(attemptStore.start(selected,lock.checked));}catch{attemptStatus.textContent='شروع نوبت ناموفق؛ داده قبلی محفوظ است.';}return;}clear();attemptId=null;submitted=false;lockSolutions=lock.checked;all=cards=selected;count.textContent='سؤال‌های مجاز منتخب: '+cards.length;renderCards();});
   }else renderCards();
   return {dispose(){disposed=true;clear();files.clear();panel.remove();}};
 }

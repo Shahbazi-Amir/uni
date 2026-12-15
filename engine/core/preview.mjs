@@ -8,6 +8,7 @@ import {renderAudioPanel} from '../media/audio-panel.mjs';
 import {loadQuestionBank} from '../assessment/question-bank.mjs';
 import {renderAssessment} from '../assessment/assessment-panel.mjs';
 import {createActivityStore} from './activity-store.mjs';
+import {createAttemptStore} from './attempt-store.mjs';
 import {renderBackupPanel} from './backup-panel.mjs';
 import {renderPersonalPanel} from './personal-panel.mjs';
 import {connectExit} from './exit-panel.mjs';
@@ -31,10 +32,11 @@ try {
   const course = await loadCourse(readJson, id);
   const bank = await loadQuestionBank(course,readJson);
   if (stopped) throw Error('Stopped');
-  let store = null, activity=null, privateStorage=null;
+  let store = null, activity=null, attempts=null, privateStorage=null;
   try { privateStorage=window.localStorage; } catch {}
   try { store = createStudyStore(window.localStorage, course.manifest); } catch {}
   try { activity=createActivityStore(window.localStorage,course.manifest,bank); } catch {}
+  try { attempts=createAttemptStore(window.localStorage,course,bank); } catch {}
   const themeKey='uni:appearance:v1:'+id,themeButton=document.createElement('button');themeButton.type='button';themeButton.textContent='تغییر پوسته';themeButton.setAttribute('aria-pressed','false');
   const applyTheme=value=>{document.documentElement.dataset.theme=value;themeButton.setAttribute('aria-pressed',String(value==='dark'));};
   try{applyTheme(privateStorage?.getItem(themeKey)==='dark'?'dark':'light');}catch{applyTheme('light');}
@@ -45,7 +47,7 @@ try {
     pdf?.dispose();
     pdf = renderPdfPanel(root, view, course, base);
     audio = renderAudioPanel(root, view, course, base, pdf);
-    assessment = renderAssessment(root,view,course,bank,base,window,activity);
+    assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);
     if (!view.assessment&&!view.practice) renderStudyPanel(root, view, store);

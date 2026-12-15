@@ -23,5 +23,10 @@ export function validateManifest(value, expectedId) {
       seen.add(lesson.id);
     });
   }
+  if(value.practice!==undefined){
+    const p=value.practice,lessons=new Set(Array.isArray(value.lessons)?value.lessons.map(l=>l?.id):[]);
+    if(!record(p)||!['bank','shuffle'].includes(p.order)||!Array.isArray(p.groups))errors.push("invalid practice configuration");
+    else{const seen=new Set();for(const g of p.groups){if(!record(g)||!id(g.id)||seen.has(g.id)||!localized(g.title)||!Array.isArray(g.lessonIds)||!g.lessonIds.length||new Set(g.lessonIds).size!==g.lessonIds.length||g.lessonIds.some(l=>!lessons.has(l)))errors.push("invalid practice group");else seen.add(g.id);}}
+  }
   return {ok:errors.length===0,errors};
 }

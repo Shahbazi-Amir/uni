@@ -1,6 +1,7 @@
 // Private backup format: preserve raw strings, never access unrelated browser data.
 import {validResponse,responseFits,personalValid} from './activity-store.mjs';
 import {validStudyEntry} from './study-store.mjs';
+import {validAttemptState} from './attempt-store.mjs';
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const token=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v);
 const uniq=(items,key)=>new Set(items.map(key)).size===items.length;
@@ -8,6 +9,7 @@ const lessonId=v=>typeof v==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
 export function backupKeyKind(key,courseId){
   if(!token(courseId)||typeof key!=='string')return null;
   if(key==='uni:study:v1:'+courseId)return 'study';
+  if(key==='uni:attempt:v1:'+courseId)return 'attempt';
   if(courseId==='machine-learning'&&key==='uni:legacy:v1:'+courseId)return 'legacy';
   const prefix='uni:activity:v1:'+courseId+':';
   if(!key.startsWith(prefix))return null;
@@ -30,6 +32,7 @@ function validValue(kind,raw,cid){
     const d=JSON.parse(raw);
     if(!obj(d)||d.schemaVersion!==1)return false;
     if(kind==='study')return d.courseId===cid&&Array.isArray(d.entries)&&d.entries.every(validStudyEntry)&&uniq(d.entries,e=>e.lessonId);
+    if(kind==='attempt')return validAttemptState(d,cid);
     if(kind==='personal')return Array.isArray(d.items)&&d.items.every(personalValid)&&uniq(d.items,q=>q.id);
     if(kind==='answer')return Array.isArray(d.revisions)&&uniq(d.revisions,r=>r.signature)&&d.revisions.every(r=>{
       if(!obj(r)||typeof r.signature!=='string'||!validResponse(r.response))return false;

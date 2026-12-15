@@ -38,3 +38,5 @@ const actual=JSON.parse(readFileSync(new URL("../courses/machine-learning/course
 const result=validateManifest(actual,"machine-learning");
 if(!result.ok)throw new Error(JSON.stringify(result.errors));
 console.log("Existing ML manifest passed.");
+
+const cfg={...actual,practice:{order:'shuffle',groups:[{id:'one',title:{fa:'گروه',en:'group'},lessonIds:[actual.lessons[0].id]}]}};if(!validateManifest(cfg).ok)throw Error('valid practice rejected');for(const practice of [{...cfg.practice,order:'unknown'},{...cfg.practice,groups:[{...cfg.practice.groups[0],lessonIds:['missing']}]},{...cfg.practice,groups:[cfg.practice.groups[0],cfg.practice.groups[0]]}])if(validateManifest({...cfg,practice}).ok)throw Error('invalid practice accepted');console.log('L02F: practice group and ordering validation passed');
