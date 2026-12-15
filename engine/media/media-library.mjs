@@ -18,7 +18,9 @@ export function createMediaLibrary(indexedDB,course){
   const db=()=>openMediaDB(indexedDB);
   const transaction=async(mode,fn)=>{const connection=await db();try{return await new Promise((resolve,reject)=>{const tx=connection.transaction('files',mode),store=tx.objectStore('files');let result;const request=fn(store);request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Media transaction aborted'));});}finally{connection.close();}};
   const get=async sid=>{const r=await transaction('readonly',s=>s.get([cid,sid]));return r&&r.file&&typeof r.revision==='string'?r:null;};
+  const evidenceLocked=sid=>course.privateLocal===true&&course.sources.some(s=>s.id===sid&&s.localEvidenceLocked===true);
   async function put(sid,file,expectedRevision){
+    if(evidenceLocked(sid))throw Error('Original evidence file is locked; create a separate course for a new revision');
     if(!localCandidates(course,file).some(s=>s.id===sid))throw Error('Incompatible registered source');
     if(/\.pdf$/i.test(file.name))await assertPdf(file);else if(!audioType(file.name,file.type)||!file.size)throw Error('Invalid audio file');
     const record={file,revision:'local:'+crypto.randomUUID()};
@@ -30,7 +32,7 @@ export function createMediaLibrary(indexedDB,course){
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(conflict?Error('Local file changed; original retained'):tx.error??Error('Media transaction aborted'));
     });}finally{connection.close();}
   }
-  const remove=(sid,expectedRevision)=>change(sid,expectedRevision,null);
+  const remove=(sid,expectedRevision)=>{if(evidenceLocked(sid))throw Error('Original evidence file is locked');return change(sid,expectedRevision,null);};
   return {get,put,remove};
 }
 export function renderMediaImport(root,view,course,library){

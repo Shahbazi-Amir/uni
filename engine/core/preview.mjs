@@ -3,7 +3,7 @@ import {loadCourse} from './course-loader.mjs';
 import {mountShell,routeFor} from './shell.mjs';
 import {createMediaState} from '../media/media-state.mjs';
 import {openPdfCanvas} from '../media/pdf-renderer.mjs';
-import {readLocalCourse,renderCourseIntake,intakeCourse} from '../media/course-intake.mjs';
+import {readLocalCourse,renderCourseIntake,intakeCourse,renderLocalQuestionReview} from '../media/course-intake.mjs';
 import {createMediaLibrary,renderMediaImport} from '../media/media-library.mjs';
 import {createStudyStore} from './study-store.mjs';
 import {renderStudyPanel} from './study-panel.mjs';
@@ -37,6 +37,7 @@ try {
     return response.json();
   };
   const course = await loadCourse(readJson, id);
+  if(local&&!intake)course.privateLocal=true;
   const bank = await loadQuestionBank(course,readJson);
   if (stopped) throw Error('Stopped');
   let store = null, activity=null, attempts=null, mediaState=null, library=null, privateStorage=null;
@@ -60,7 +61,8 @@ try {
     audio = renderAudioPanel(root, view, course, base, pdf,window,mediaState,library);
     renderMediaImport(root,view,course,library);
     renderCourseIntake(root,view,window);
-    assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts);
+    if(local)renderLocalQuestionReview(root,view,local,window);
+    assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts,library,course.privateLocal?openPdfCanvas:null);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);
     if (!view.assessment&&!view.practice) renderStudyPanel(root, view, store);

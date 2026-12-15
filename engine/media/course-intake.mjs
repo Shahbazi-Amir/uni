@@ -7,27 +7,31 @@ import {assertPdf} from './pdf-panel.mjs';
 import {audioType,timelineFor} from './audio-panel.mjs';
 import {inspectPdfPages} from './pdf-renderer.mjs';
 import {openMediaDB} from './media-library.mjs';
-const roleKinds={'slide':'slide','notes-a':'notes','notes-b':'notes','audio':'podcast'};
-const pdfRoles=['slide','notes-a','notes-b'];
+import {buildPrivateQuestions,renderPrivateQuestionEditor,draftsFromRecord} from '../assessment/private-assessment-intake.mjs';
+const roleKinds={'slide':'slide','notes-a':'notes','notes-b':'notes','audio':'podcast','exam':'exam','exercise':'exercise','solution':'solution'};
+const pdfRoles=['slide','notes-a','notes-b','exam','exercise','solution'];
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
 export function fileRole(file){
   if(audioType(file.name,file.type))return {type:'audio',role:'audio'};
   if(!/\.pdf$/i.test(file.name))return {type:'unsupported',role:''};
   const name=file.name.toLowerCase();
+  if(/(^|[^a-z])(solutions?|answer[-_ ]?keys?|answers?)([^a-z]|$)|پاسخنامه|پاسخ‌نامه/.test(name))return {type:'pdf',role:'solution'};
+  if(/(^|[^a-z])(exam|midterm|final|quiz)([^a-z]|$)|آزمون/.test(name))return {type:'pdf',role:'exam'};
+  if(/(^|[^a-z])(exercise|homework|assignment)([^a-z]|$)|تمرین/.test(name))return {type:'pdf',role:'exercise'};
   const slide=/(^|[^a-z])slides?([^a-z]|$)|اسلاید/.test(name),note=/(^|[^a-z])notes?([^a-z]|$)|جزوه/.test(name);
   return {type:'pdf',role:slide===note?'':slide?'slide':/(^|[^a-z])b([^a-z]|$)/.test(name)?'notes-b':'notes-a'};
 }
 function validateLocal(record){
   const {manifest,sources,questions}=record??{};
-  if(!manifest?.id?.startsWith('local-')||manifest.status!=='draft'||!Array.isArray(sources)||sources.some(s=>s.reviewStatus!=='pending'||s.publicationStatus!=='prohibited'||s.assetPath!=null||s.url!=null)||!Array.isArray(questions)||questions.length)throw Error('Invalid private draft');
+  if(!manifest?.id?.startsWith('local-')||manifest.status!=='draft'||!Array.isArray(sources)||sources.some(s=>s.reviewStatus!=='pending'||s.publicationStatus!=='prohibited'||s.assetPath!=null||s.url!=null)||!Array.isArray(questions))throw Error('Invalid private draft');
   for(const result of [validateManifest(manifest,manifest.id),validateSourceRegistry(sources),validateSourceLinks(manifest,sources)])if(!result.ok)throw Error(result.errors.join('; '));
-  createQuestionBank({manifest,sources},questions);return record;
+  createQuestionBank({manifest,sources,privateLocal:true},questions);return record;
 }
-export function buildLocalDraft(cid,title,items){
+export function buildLocalDraft(cid,title,items,drafts=[]){
   if(!/^local-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cid)||!nonempty(title)||!Array.isArray(items)||!items.length)throw Error('Course title and files required');
   if(new Set(items.map(x=>x.id)).size!==items.length||items.some(x=>!nonempty(x.id)||!nonempty(x.name)||!nonempty(x.lesson)||!Number.isSafeInteger(x.order)||x.order<1||!Object.hasOwn(roleKinds,x.role)||(pdfRoles.includes(x.role)?!Number.isSafeInteger(x.pageCount)||x.pageCount<1:!Number.isFinite(x.duration)||x.duration<=0)))throw Error('Invalid file role, order or media');
   const lessons=[],sources=[],groups=new Map(),byId=new Map(items.map(x=>[x.id,x]));
-  for(const item of items){if(!groups.has(item.lesson))groups.set(item.lesson,[]);groups.get(item.lesson).push(item);}
+  for(const item of items.filter(x=>!['exam','exercise','solution'].includes(x.role))){if(!groups.has(item.lesson))groups.set(item.lesson,[]);groups.get(item.lesson).push(item);}
   for(const [name,group] of groups){
     if(new Set(group.map(x=>x.order)).size!==group.length)throw Error('Duplicate order within a lesson');
     group.sort((a,b)=>a.order-b.order);
@@ -52,9 +56,13 @@ export function buildLocalDraft(cid,title,items){
         timelineFor(s,items.filter(i=>i.lesson===x.lesson&&pdfRoles.includes(i.role)).map(i=>i.id));
       }else if(x.primary||x.noteA||x.noteB)throw Error('Document selected without a time interval');
     }
+    if(['exam','exercise','solution','slide'].includes(x.role))s.localEvidenceLocked=true;
+    if(x.institution?.trim())s.institution=x.institution.trim();if(x.year?.trim())s.year=x.year.trim();if(x.term?.trim())s.term=x.term.trim();
     sources.push(s);
   }
-  return validateLocal({manifest:{schemaVersion:1,id:cid,title:{fa:title,en:title},status:'draft',syllabus:[],languages:['fa','en'],sourceRegistry:'sources/registry.json',lessons,assessments:[]},sources,questions:[]});
+  const assessments=items.filter(x=>['exam','exercise'].includes(x.role)).sort((a,b)=>a.order-b.order).map(x=>{const solution=x.solutionId?byId.get(x.solutionId):null;if(x.solutionId&&solution?.role!=='solution')throw Error('Invalid linked answer key');return {id:'assessment-'+x.id,kind:x.role,sourceId:x.id,questionIds:[],...(solution?{solutionSourceId:solution.id}:{})};});
+  const manifest={schemaVersion:1,id:cid,title:{fa:title,en:title},status:'draft',syllabus:[],languages:['fa','en'],sourceRegistry:'sources/registry.json',lessons,assessments};
+  const questions=buildPrivateQuestions(manifest,sources,drafts);return validateLocal({manifest,sources,questions});
 }
 export async function inspectAudioDuration(file,env=window){
   if(!audioType(file.name,file.type)||!file.size)throw Error('Invalid audio type');
@@ -79,6 +87,22 @@ async function queryCourses(indexedDB,fn){
   const db=await openMediaDB(indexedDB);try{return await new Promise((resolve,reject)=>{const tx=db.transaction('courses','readonly'),r=fn(tx.objectStore('courses'));let value;r.onsuccess=()=>{value=r.result;};tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Course read aborted'));});}finally{db.close();}
 }
 export async function readLocalCourse(indexedDB,cid){const r=await queryCourses(indexedDB,s=>s.get(cid));if(!r||r.manifest?.id!==cid)throw Error('Private course not found');return validateLocal(r);}
+export async function saveQuestionReview(indexedDB,prior,drafts){
+  const next=structuredClone(prior);next.questions=buildPrivateQuestions(next.manifest,next.sources,drafts);validateLocal(next);
+  const db=await openMediaDB(indexedDB);try{await new Promise((resolve,reject)=>{const tx=db.transaction('courses','readwrite'),store=tx.objectStore('courses'),req=store.get(prior.manifest.id);let stale=false;
+    req.onsuccess=()=>{if(JSON.stringify(req.result)!==JSON.stringify(prior)){stale=true;tx.abort();return;}store.put(next,prior.manifest.id);};
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(stale?Error('Course changed; reopen before editing'):tx.error??Error('Review save aborted'));
+  });}finally{db.close();}
+}
+export function renderLocalQuestionReview(root,view,record,env=window){
+  if(view.lesson||view.assessment||view.practice||!record.manifest.assessments.length)return;
+  const doc=root.ownerDocument,section=doc.createElement('section');section.className='card';section.dataset.questionReview='';root.querySelector('main').append(section);
+  const details=doc.createElement('details'),summary=doc.createElement('summary');summary.textContent='بازبینی بانک سؤال خصوصی';details.append(summary);section.append(details);
+  const host=doc.createElement('div');details.append(host);
+  const getSources=()=>record.sources.map(s=>({id:s.id,name:s.localFilename,role:s.localRole,solutionId:record.manifest.assessments.find(a=>a.sourceId===s.id)?.solutionSourceId??''}));
+  const editor=renderPrivateQuestionEditor(host,getSources,draftsFromRecord(record)),save=doc.createElement('button'),status=doc.createElement('p');save.type='button';save.textContent='ذخیره بازبینی بانک';status.setAttribute('role','status');details.append(save,status);
+  save.addEventListener('click',async()=>{save.disabled=true;try{await saveQuestionReview(env.indexedDB,record,editor.read());env.location.reload();}catch(e){status.textContent='ذخیره نشد؛ نسخه قبلی محفوظ است. '+e.message;save.disabled=false;}});
+}
 export async function listLocalCourses(indexedDB){return (await queryCourses(indexedDB,s=>s.getAll())).map(validateLocal).map(r=>r.manifest);}
 export function intakeCourse(){return {manifest:{schemaVersion:1,id:'local-intake',title:{fa:'ورود دوره محلی',en:'Local course intake'},status:'draft',syllabus:[],languages:['fa','en'],sourceRegistry:'sources/registry.json',lessons:[],assessments:[]},sources:[],questions:[]};}
 export function renderCourseIntake(root,view,env=window){
@@ -93,9 +117,9 @@ export function renderCourseIntake(root,view,env=window){
   const form=add('form',''),labelInput=(label,parent,type='text')=>{const el=add('input','',parent);el.type=type;el.setAttribute('aria-label',label);return el;};
   const title=labelInput('عنوان دوره جدید',form);title.required=true;
   const files=labelInput('فایل‌های دوره جدید',form,'file');files.multiple=true;files.accept='.pdf,audio/*,.mp3,.m4a,.wav,.ogg,.flac,.webm';
-  const table=add('div','',form),status=add('p','',form);status.dataset.intakeStatus='';status.setAttribute('role','status');
+  const table=add('div','',form),questionHost=add('div','',form),status=add('p','',form);status.dataset.intakeStatus='';status.setAttribute('role','status');
   const submit=add('button','ثبت و بازکردن دوره',form);submit.type='submit';submit.disabled=true;
-  let rows=[];
+  let rows=[],questionEditor=null;
   const option=(select,value,text)=>{const o=add('option',text,select);o.value=value;};
   const number=(label,parent,value)=>{const el=labelInput(label,parent,'number');el.step='any';if(value!==undefined)el.value=String(value);return el;};
   files.addEventListener('change',()=>{
@@ -104,11 +128,12 @@ export function renderCourseIntake(root,view,env=window){
     for(const [i,file] of selected.entries()){
       const card=add('article','',table);card.dataset.intakeFile=file.name;add('h3',file.name,card);const suggestion=fileRole(file),id='source-'+(i+1);
       const role=add('select','',card);role.setAttribute('aria-label','نوع منبع '+file.name);option(role,'','انتخاب نقش');
-      for(const [v,t] of suggestion.type==='audio'?[['audio','صوت']]:suggestion.type==='pdf'?[['slide','اسلاید'],['notes-a','جزوه A'],['notes-b','جزوه B']]:[])option(role,v,t);
+      for(const [v,t] of suggestion.type==='audio'?[['audio','صوت']]:suggestion.type==='pdf'?[['slide','اسلاید'],['notes-a','جزوه A'],['notes-b','جزوه B'],['exam','آزمون'],['exercise','تمرین'],['solution','پاسخنامه']]:[])option(role,v,t);
       role.value=suggestion.role;
       const lesson=labelInput('درس '+file.name,card);lesson.value='درس ۱';lesson.required=true;
       const order=number('ترتیب '+file.name,card,i+1);order.min='1';order.step='1';order.required=true;
       const row={id,file,card,role,lesson,order,type:suggestion.type,intervals:[]};rows.push(row);
+      if(suggestion.type==='pdf'){row.details=add('div','',card);row.solution=add('select','',row.details);row.solution.setAttribute('aria-label','پاسخنامه مرتبط '+file.name);row.institution=labelInput('دانشگاه '+file.name,row.details);row.year=labelInput('سال '+file.name,row.details);row.term=labelInput('ترم '+file.name,row.details);}
       if(suggestion.type==='unsupported')add('p','نوع فایل پشتیبانی نمی‌شود.',card);
     }
     for(const row of rows.filter(r=>r.type==='audio')){
@@ -118,7 +143,14 @@ export function renderCourseIntake(root,view,env=window){
       const intervals=add('div','',field),plus=add('button','افزودن بازه',field);plus.type='button';
       plus.addEventListener('click',()=>{const item=add('div','',intervals);item.dataset.mappingInterval='';const start=number('شروع ثانیه',item,0),end=number('پایان ثانیه',item),page=number('صفحه اسلاید',item),pageA=number('صفحه جزوه A',item),pageB=number('صفحه جزوه B',item),remove=add('button','حذف بازه',item);remove.type='button';const record={start,end,page,pageA,pageB};row.intervals.push(record);remove.addEventListener('click',()=>{row.intervals=row.intervals.filter(x=>x!==record);item.remove();});});
     }
-    submit.disabled=!rows.length;
+    const updateSources=()=>{
+      for(const row of rows.filter(r=>r.type==='pdf')){const isAssessment=['exam','exercise'].includes(row.role.value),old=row.solution.value;row.details.hidden=!isAssessment;row.solution.replaceChildren();option(row.solution,'','پاسخنامه معرفی نشده');for(const r of rows.filter(r=>r.role.value==='solution'))option(row.solution,r.id,r.file.name);if([...row.solution.options].some(o=>o.value===old))row.solution.value=old;}
+      questionEditor?.refresh();
+    };
+    questionHost.replaceChildren();
+    questionEditor=renderPrivateQuestionEditor(questionHost,()=>rows.map(r=>({id:r.id,name:r.file.name,role:r.role.value,lesson:r.lesson.value,solutionId:r.solution?.value??''})));
+    for(const r of rows){r.role.addEventListener('change',updateSources);r.lesson.addEventListener('change',updateSources);r.solution?.addEventListener('change',()=>questionEditor.refresh());}
+    updateSources();submit.disabled=!rows.length;
   });
   form.addEventListener('submit',async e=>{
     e.preventDefault();submit.disabled=true;status.textContent='در حال اعتبارسنجی فایل و نگاشت…';
@@ -127,11 +159,11 @@ export function renderCourseIntake(root,view,env=window){
       for(const r of rows){
         if(!r.role.value||r.type==='unsupported')throw Error('نقش فایل نامشخص یا نامعتبر است.');
         const item={id:r.id,name:r.file.name,role:r.role.value,lesson:r.lesson.value.trim(),order:Number(r.order.value)};
-        if(r.type==='pdf'){await assertPdf(r.file);item.pageCount=await inspectPdfPages(r.file);}
+        if(r.type==='pdf'){await assertPdf(r.file);item.pageCount=await inspectPdfPages(r.file);if(['exam','exercise'].includes(item.role)){item.solutionId=r.solution.value;item.institution=r.institution.value;item.year=r.year.value;item.term=r.term.value;}}
         else{item.duration=await inspectAudioDuration(r.file,env);item.primary=r.primary.value;item.noteA=r.noteA.value;item.noteB=r.noteB.value;item.intervals=r.intervals.map(t=>({start:num(t.start),end:num(t.end),page:num(t.page),pageA:num(t.pageA),pageB:num(t.pageB)}));}
         items.push(item);fileMap.set(r.id,r.file);
       }
-      const cid='local-'+crypto.randomUUID(),record=buildLocalDraft(cid,title.value.trim(),items);await saveLocalCourse(env.indexedDB,record,fileMap);status.textContent='دوره ثبت شد.';env.location.href=courseHref(cid);
+      const cid='local-'+crypto.randomUUID(),record=buildLocalDraft(cid,title.value.trim(),items,questionEditor?.read()??[]);await saveLocalCourse(env.indexedDB,record,fileMap);status.textContent='دوره ثبت شد.';env.location.href=courseHref(cid);
     }catch(error){status.textContent='ثبت نشد؛ هیچ دوره ناقصی ساخته نشد. '+error.message;submit.disabled=false;}
   });
 }
