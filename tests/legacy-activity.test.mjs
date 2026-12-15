@@ -23,3 +23,6 @@ assert.throws(()=>inspectLegacyBackup(raw,{...manifest,lessons:[{id:'l01'}]},ban
 const corrupt=inspectLegacyBackup(JSON.stringify({...old,mcqSelected:{q1:99}}),manifest,bank,{confirmQuestionRevision:true});
 assert.equal(corrupt.report.officialResponses,0);
 console.log('Legacy migration: 23 checks; original bytes, notes, personal data and conservative Persian responses');
+
+assert.equal(inspectLegacyBackup(raw,manifest,bank,{confirmQuestionRevision:'true'}).report.officialResponses,0);
+console.log('Legacy migration: nonboolean confirmation rejected');

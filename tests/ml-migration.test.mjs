@@ -58,6 +58,10 @@ function verifyMigration(html,sha){
   for(const [id,index] of Object.entries(old.mcqSelected))check(JSON.stringify(activity.getAnswer(id,'fa').selection)===JSON.stringify([index]),'Single selection lost');
   for(const [id,indices] of Object.entries(old.multiSelected))check(JSON.stringify(activity.getAnswer(id,'fa').selection)===JSON.stringify(indices),'Multi selection lost');
   for(const [id,value] of Object.entries(old.descAnswers))check(activity.getAnswer(id,'fa').text===value,'Descriptive response lost');
+  // Simulate metadata-only review changes in the test bank; never write course data.
+  const reviewedBank={courseId:d.manifest.id,get:id=>{const q=bank.get(id);return q?{...q,translation:{...q.translation,reviewStatus:'verified'}}:null;}};
+  const reviewedActivity=createActivityStore(storage,d.manifest,reviewedBank);
+  for(const id of [...Object.keys(old.mcqSelected),...Object.keys(old.multiSelected),...Object.keys(old.descAnswers)])check(JSON.stringify(reviewedActivity.getAnswer(id,'fa'))===JSON.stringify(activity.getAnswer(id,'fa')),'Metadata-only review lost response');
   check(JSON.parse(storage.getItem('uni:legacy:v1:machine-learning')).raw===raw,'Legacy archive altered');
   check(JSON.stringify(captureBackup(storage,d.manifest.id))===JSON.stringify(confirmed.backup),'Restored backup differs');
   check(restoreBackup(storage,confirmed.backup,d.manifest.id).added===0,'Duplicate restore created records');

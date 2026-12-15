@@ -34,15 +34,38 @@ export function createActivityStore(storage,manifest,bank,makeId=()=>crypto.rand
     const valid=d=>object(d)&&d.schemaVersion===1&&Array.isArray(d.revisions)&&d.revisions.every(r=>object(r)&&string(r.signature)&&validResponse(r.response))&&new Set(d.revisions.map(r=>r.signature)).size===d.revisions.length;
     return {key,signature,q,content,state:read(key,()=>({schemaVersion:1,revisions:[]}),valid)};
   }
+  function contentIdentity(signature){
+    try{
+      const data=JSON.parse(signature);
+      if(!Array.isArray(data)||data.length!==4||!object(data[3]))return null;
+      // Scientific review state can change without altering question content.
+      if(Object.hasOwn(data[3],'reviewStatus')){
+        if(!['pending','verified','rejected'].includes(data[3].reviewStatus))return null;
+        delete data[3].reviewStatus;
+      }
+      return JSON.stringify(data);
+    }catch{return null;}
+  }
+  function storedResponse(c){
+    const exact=c.state.revisions.find(r=>r.signature===c.signature);
+    if(exact)return exact.response;
+    const identity=contentIdentity(c.signature);
+    if(identity===null)return null;
+    const matches=c.state.revisions.filter(r=>contentIdentity(r.signature)===identity);
+    if(!matches.length)return null;
+    const response=matches[0].response;
+    if(matches.some(r=>JSON.stringify(r.response)!==JSON.stringify(response)))throw Error('Ambiguous historical responses; original retained');
+    return response;
+  }
   function getAnswer(qid,lang){
-    const c=answerContext(qid,lang),r=c.state.revisions.find(r=>r.signature===c.signature)?.response;
+    const c=answerContext(qid,lang),r=storedResponse(c);
     if(r&&!responseFits(r,c.q.type,c.content.options))throw Error('Invalid stored answer; original retained');
     return r??emptyResponse();
   }
   function saveAnswer(qid,lang,response){
     const c=answerContext(qid,lang);
     if(!responseFits(response,c.q.type,c.content.options))throw Error('Invalid answer');
-    const prior=c.state.revisions.find(r=>r.signature===c.signature)?.response;
+    const prior=storedResponse(c);
     if(prior&&!responseFits(prior,c.q.type,c.content.options))throw Error('Invalid stored answer; original retained');
     c.state.revisions=[...c.state.revisions.filter(r=>r.signature!==c.signature),{signature:c.signature,response:{selection:[...response.selection],text:response.text}}];
     write(c.key,c.state);

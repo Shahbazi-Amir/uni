@@ -60,7 +60,7 @@ export function inspectLegacyBackup(raw,manifest,bank,{confirmQuestionRevision=f
     const q=bank.get(id),old=q?.legacy;
     // The old file has no question signature. Explicit owner confirmation is necessary,
     // and current text/type/options must still agree with its retained frozen record.
-    if(!confirmQuestionRevision||!obj(old)||old.id!==id||old.type!==q.type||old.q!==q.translation.text||!same(old.options??[],q.translation.options)||(q.translation.formula!=null&&q.translation.formula!==old.formula)){report.unmapped++;continue;}
+    if(confirmQuestionRevision!==true||!obj(old)||old.id!==id||old.type!==q.type||old.q!==q.translation.text||!same(old.options??[],q.translation.options)||(q.translation.formula!=null&&q.translation.formula!==old.formula)){report.unmapped++;continue;}
     let response=null;
     if(['mcq','tf'].includes(q.type)&&Object.hasOwn(maps.mcqSelected,id))response={selection:[maps.mcqSelected[id]],text:''};
     else if(q.type==='multi'&&Object.hasOwn(maps.multiSelected,id))response={selection:maps.multiSelected[id],text:''};

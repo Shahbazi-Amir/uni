@@ -37,3 +37,17 @@ check(()=>{const k='uni:activity:v1:a:answer:q1:en',old=m.get(k);m.set(k,'bad');
 check(()=>assert.throws(()=>make('a',[q],{getItem:()=>null,setItem:()=>{throw Error('quota')}}).saveAnswer('q1','en',empty),/quota/));
 check(()=>assert.equal(bank('a').get('q1'),q));
 console.log('L02: '+n+' activity isolation, revision, archive, validation and storage checks passed');
+
+const pending={...q,translation:{...q.translation,reviewStatus:'pending'}},verified={...q,translation:{...q.translation,reviewStatus:'verified'}};
+const statusA=make('status-a',[pending]),statusB=make('status-a',[verified]);
+statusA.saveAnswer('q1','fa',{selection:[0],text:''});
+assert.deepEqual(statusB.getAnswer('q1','fa').selection,[0]);
+assert.deepEqual(make('status-a',[{...verified,translation:{...verified.translation,text:'different'}}]).getAnswer('q1','fa'),empty);
+statusB.saveAnswer('q1','fa',{selection:[1],text:''});
+assert.deepEqual(statusB.getAnswer('q1','fa').selection,[1]);
+assert.deepEqual(statusA.getAnswer('q1','fa').selection,[0]);
+const ambiguous=make('status-a',[{...verified,translation:{...verified.translation,reviewStatus:'rejected'}}]);
+assert.throws(()=>ambiguous.getAnswer('q1','fa'),/Ambiguous/);
+assert.throws(()=>ambiguous.saveAnswer('q1','fa',empty),/Ambiguous/);
+assert.deepEqual(statusA.getAnswer('q1','fa').selection,[0]);
+console.log('L02: 7 review-state-only transition and ambiguity checks passed');
