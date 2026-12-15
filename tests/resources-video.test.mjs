@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {videoType} from '../engine/media/video-panel.mjs';
-import {buildLocalDraft,fileRole} from '../engine/media/course-intake.mjs';
+import {buildLocalDraft,fileRole,addLocalReference} from '../engine/media/course-intake.mjs';
 import {safeSourceUrl,sourceLink,searchSources} from '../engine/core/resource-directory.mjs';
 assert.equal(videoType('lecture.mp4','video/mp4'),'video/mp4');assert.equal(videoType('lecture.webm','video/webm'),'video/webm');assert.equal(videoType('lecture.webm','audio/webm'),null);assert.equal(fileRole({name:'lecture.mp4',type:'video/mp4'}).role,'video');
 for(const u of ['javascript:alert(1)','file:///tmp/x','https://user:pass@example.org','https://example.org\\@evil.invalid','//example.org','https://example.org/a b'])assert.equal(safeSourceUrl(u),null);
 const items=[{id:'vid',name:'lecture.mp4',role:'video',lesson:'One',duration:10,order:1},{id:'link',name:'Fixture reference',role:'link',lesson:'One',link:'https://example.invalid/reference',origin:'Fixture syllabus',order:2}];
 const record=buildLocalDraft('local-fixture','fixture',items),course={...record,privateLocal:true};assert.deepEqual(record.manifest.lessons[0].sourceIds,['vid','link']);assert.equal(sourceLink(course,record.sources[1]),'https://example.invalid/reference');assert.equal(sourceLink(record,record.sources[1]),null);assert.equal(searchSources(course,'fixture syllabus','lesson-1').length,1);assert.equal(searchSources(course,'lecture','lesson-1')[0].id,'vid');assert.equal(searchSources(course,'unknown').length,0);assert.throws(()=>buildLocalDraft('local-fixture','fixture',[items[0],{...items[1],origin:''}]));assert.throws(()=>buildLocalDraft('local-fixture','fixture',[items[0],{...items[1],link:'javascript:alert(1)'}]));
+const next=addLocalReference(record,{id:'link-extra',title:'Second',url:'https://example.invalid/two',origin:'Witness',lessonId:'lesson-1'});assert.equal(next.sources.length,3);assert.equal(record.sources.length,2);assert.equal(next.manifest.lessons[0].id,record.manifest.lessons[0].id);assert.throws(()=>addLocalReference(record,{id:'link-extra',title:'Second',url:'https://example.invalid/two',origin:'Witness',lessonId:'missing'}));
 console.log('Local video type, private reference isolation, safe link policy and scoped metadata search passed');

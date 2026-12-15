@@ -3,7 +3,7 @@ import {loadCourse} from './course-loader.mjs';
 import {mountShell,routeFor} from './shell.mjs';
 import {createMediaState} from '../media/media-state.mjs';
 import {openPdfCanvas} from '../media/pdf-renderer.mjs';
-import {readLocalCourse,renderCourseIntake,intakeCourse,renderLocalQuestionReview} from '../media/course-intake.mjs';
+import {readLocalCourse,renderCourseIntake,intakeCourse,renderLocalQuestionReview,renderLocalReferenceEditor} from '../media/course-intake.mjs';
 import {createMediaLibrary,renderMediaImport} from '../media/media-library.mjs';
 import {createStudyStore} from './study-store.mjs';
 import {renderStudyPanel} from './study-panel.mjs';
@@ -66,7 +66,7 @@ try {
     renderResourceDirectory(root,view,course);
     renderMediaImport(root,view,course,library);
     renderCourseIntake(root,view,window);
-    if(local)renderLocalQuestionReview(root,view,local,window);
+    if(local){renderLocalQuestionReview(root,view,local,window);renderLocalReferenceEditor(root,view,local,window);}
     assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts,library,course.privateLocal?openPdfCanvas:null);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);

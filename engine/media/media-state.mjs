@@ -16,7 +16,7 @@ export function createMediaState(storage,course){
   function update(lessonId,patch){
     if(!lessons.has(lessonId)||!object(patch)||Object.keys(patch).some(k=>!fields.includes(k)))throw Error('Invalid media update');
     const d=read(),prior=d.entries.find(e=>e.lessonId===lessonId)??{lessonId,...defaults()},e={...prior,...patch},sourceIds=lessons.get(lessonId).sourceIds??[];
-    if(!valid(e)||['pdfId','audioId','videoId'].some(k=>Object.hasOwn(patch,k)&&e[k]!==null&&!sourceIds.includes(e[k])))throw Error('Invalid media state');
+    if(!valid(e)||['pdfId','audioId','videoId'].some(k=>Object.hasOwn(patch,k)&&e[k]!==null&&!sourceIds.includes(e[k]))||Object.hasOwn(patch,'videoId')&&e.videoId!==null&&!course.sources.some(s=>s.id===e.videoId&&s.kind==='video'&&s.reviewStatus!=='rejected'))throw Error('Invalid media state');
     if(JSON.stringify(prior)===JSON.stringify(e))return e;
     d.entries=[...d.entries.filter(x=>x.lessonId!==lessonId),e];write(d);return e;
   }

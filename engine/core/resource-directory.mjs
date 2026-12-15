@@ -5,7 +5,7 @@ export function safeSourceUrl(value){
 }
 export function sourceLink(course,s){
   if(s?.reviewStatus==='rejected')return null;
-  if(course.privateLocal===true&&course.manifest.id.startsWith('local-')&&s.kind==='link'&&s.publicationStatus==='prohibited'&&s.reviewStatus==='pending'&&s.localRole==='link')return safeSourceUrl(s.localLink);
+  if(course.privateLocal===true&&course.manifest.id.startsWith('local-')&&s.kind==='link'&&s.publicationStatus==='prohibited'&&s.reviewStatus==='pending'&&s.localRole==='link'&&typeof s.localOrigin==='string'&&s.localOrigin.trim())return safeSourceUrl(s.localLink);
   if(s?.reviewStatus==='verified'&&['approved','link_only'].includes(s.publicationStatus)&&(s.publicationStatus!=='approved'||typeof s.rightsEvidence==='string'&&s.rightsEvidence.trim()))return safeSourceUrl(s.url);
   return null;
 }

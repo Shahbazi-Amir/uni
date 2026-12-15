@@ -95,12 +95,28 @@ async function queryCourses(indexedDB,fn){
   const db=await openMediaDB(indexedDB);try{return await new Promise((resolve,reject)=>{const tx=db.transaction('courses','readonly'),r=fn(tx.objectStore('courses'));let value;r.onsuccess=()=>{value=r.result;};tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Course read aborted'));});}finally{db.close();}
 }
 export async function readLocalCourse(indexedDB,cid){const r=await queryCourses(indexedDB,s=>s.get(cid));if(!r||r.manifest?.id!==cid)throw Error('Private course not found');return validateLocal(r);}
-export async function saveQuestionReview(indexedDB,prior,drafts){
-  const next=structuredClone(prior);next.questions=buildPrivateQuestions(next.manifest,next.sources,drafts);validateLocal(next);
+export async function updateLocalRecord(indexedDB,prior,next){
+  if(next.manifest.id!==prior.manifest.id)throw Error('Course identity changed');validateLocal(next);
   const db=await openMediaDB(indexedDB);try{await new Promise((resolve,reject)=>{const tx=db.transaction('courses','readwrite'),store=tx.objectStore('courses'),req=store.get(prior.manifest.id);let stale=false;
     req.onsuccess=()=>{if(JSON.stringify(req.result)!==JSON.stringify(prior)){stale=true;tx.abort();return;}store.put(next,prior.manifest.id);};
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(stale?Error('Course changed; reopen before editing'):tx.error??Error('Review save aborted'));
   });}finally{db.close();}
+}
+export async function saveQuestionReview(indexedDB,prior,drafts){const next=structuredClone(prior);next.questions=buildPrivateQuestions(next.manifest,next.sources,drafts);return updateLocalRecord(indexedDB,prior,next);}
+export function addLocalReference(prior,{id,title,url,origin,lessonId}){
+  const next=structuredClone(prior),lesson=next.manifest.lessons.find(l=>l.id===lessonId),link=safeSourceUrl(url);
+  if(!lesson||!/^link-[a-zA-Z0-9-]+$/.test(id)||next.sources.some(s=>s.id===id)||!nonempty(title)||!nonempty(origin)||!link)throw Error('Reference needs title, valid URL, provenance and an existing lesson');
+  next.sources.push({id,kind:'link',title:title.trim(),localRole:'link',localLink:link,localOrigin:origin.trim(),reviewStatus:'pending',publicationStatus:'prohibited',url:null,rightsEvidence:null});lesson.sourceIds.push(id);return validateLocal(next);
+}
+export function renderLocalReferenceEditor(root,view,record,env=window){
+  if(view.lesson||view.assessment||view.practice||!record.manifest.lessons.length)return;
+  const panel=root.ownerDocument.createElement('section');panel.className='card';panel.dataset.referenceEditor='';root.querySelector('main').append(panel);
+  const add=(tag,text,parent=panel)=>{const el=root.ownerDocument.createElement(tag);el.textContent=text;parent.append(el);return el;};
+  add('h2','افزودن پیوند به دورهٔ موجود');add('p','پیوند و منشأ را خودتان معرفی کنید. هیچ درخواست خارجی یا تأیید علمی خودکار انجام نمی‌شود.');
+  const form=add('form',''),input=(label,type='text')=>{const el=add('input','',form);el.type=type;el.required=true;el.setAttribute('aria-label',label);return el;};
+  const title=input('عنوان پیوند جدید'),url=input('نشانی پیوند جدید','url'),origin=input('منشأ پیوند جدید'),pick=add('select','',form);pick.setAttribute('aria-label','درس پیوند جدید');for(const l of record.manifest.lessons){const o=add('option',l.title.fa,pick);o.value=l.id;}
+  const submit=add('button','ثبت پیوند در دوره',form),status=add('p','',form);submit.type='submit';status.setAttribute('role','status');
+  form.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{const next=addLocalReference(record,{id:'link-'+crypto.randomUUID(),title:title.value,url:url.value,origin:origin.value,lessonId:pick.value});await updateLocalRecord(env.indexedDB,record,next);env.location.reload();}catch(e){status.textContent='پیوند ثبت نشد؛ نسخه قبلی محفوظ است. '+e.message;submit.disabled=false;}});
 }
 export function renderLocalQuestionReview(root,view,record,env=window){
   if(view.lesson||view.assessment||view.practice||!record.manifest.assessments.length)return;

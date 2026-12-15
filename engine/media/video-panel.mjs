@@ -37,7 +37,7 @@ export function renderVideoPanel(root,view,course,env=window,mediaState=null,lib
       const record=await library?.get(sid);if(disposed||g!==generation)return;if(!record)throw Error('Missing local video');
       const type=videoType(record.file.name,record.file.type);if(!type)throw Error('Invalid type');
       const previous=read();revision=record.revision;const seconds=restore&&previous.videoId===sid&&previous.videoRevision===revision?previous.videoSeconds??0:0;
-      url=env.URL.createObjectURL(new Blob([record.file],{type}));active=add('video','',host);const v=active;v.controls=true;v.playsInline=true;v.preload='metadata';v.style.cssText='display:block;width:100%;max-height:70vh;background:#000';v.setAttribute('aria-label','پخش‌کننده ویدیوی درس');
+      url=env.URL.createObjectURL(new Blob([record.file],{type}));active=add('video','',host);const v=active;v.controls=true;v.playsInline=true;v.preload='auto';v.style.cssText='display:block;width:100%;max-height:70vh;background:#000';v.setAttribute('aria-label','پخش‌کننده ویدیوی درس');
       v.addEventListener('loadedmetadata',()=>{if(active!==v)return;if(!v.videoWidth||!v.videoHeight||!Number.isFinite(v.duration)){clear();status.textContent='فایل ویدیوی قابل پخش نیست.';return;}if(seconds>0)v.currentTime=Math.max(0,Math.min(v.duration-.01,seconds));ready=true;save();});
       for(const event of ['timeupdate','seeked','pause'])v.addEventListener(event,()=>{if(active===v)save();});
       v.addEventListener('play',()=>{if(active===v){pauseOther();save();}});

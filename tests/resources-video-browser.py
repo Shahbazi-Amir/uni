@@ -1,4 +1,4 @@
-"""Local video and resource directory, representative browser-generated video fixture."""
+"""Local video and resource directory, representative generated video fixture."""
 import io, wave, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -22,8 +22,7 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);return page
     try:
         page=open_page(launch())
-        # MediaRecorder produces a real video, but WebM duration is often absent. Use the existing runner ffmpeg
-        # to create a seekable finite-duration representative video (no dependency for UNI runtime).
+        # Create a seekable finite-duration video using the runner's ffmpeg, not a UNI runtime dependency.
         ffmpeg=shutil.which('ffmpeg');assert ffmpeg,'Runner lacks ffmpeg'
         clip=root/'lecture-original.webm'
         subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','color=c=red:s=160x120:r=10:d=8','-c:v','libvpx','-threads','1','-y',str(clip)],check=True,timeout=20)
@@ -34,6 +33,9 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         intake.get_by_role('button',name='ثبت و بازکردن دوره').click();expect(intake.locator('[data-intake-status]')).to_contain_text('ثبت نشد',timeout=20000)
         intake.get_by_label('منشأ یا شاهد پیوند').fill('Fixture instructor list');intake.get_by_role('button',name='ثبت و بازکردن دوره').click();page.wait_for_url('**/*local=1*',timeout=20000);course_url=page.url.split('#')[0]
         directory=page.locator('[data-resource-directory]');directory.get_by_label('جست‌وجوی منابع').fill('fixture syllabus');expect(directory.locator('[data-resource-id]')).to_have_count(1);expect(directory.get_by_role('link',name='بازکردن پیوند منبع در بیرون UNI')).to_have_attribute('href','https://example.invalid/syllabus')
+        editor=page.locator('[data-reference-editor]');editor.get_by_label('عنوان پیوند جدید').fill('Second fixture reference');editor.get_by_label('نشانی پیوند جدید').fill('https://example.invalid/second');editor.get_by_label('منشأ پیوند جدید').fill('Fixture list two')
+        with page.expect_navigation():editor.get_by_role('button',name='ثبت پیوند در دوره').click()
+        directory.get_by_label('جست‌وجوی منابع').fill('second fixture');expect(directory.locator('[data-resource-id]')).to_have_count(1);expect(directory.get_by_role('link',name='بازکردن پیوند منبع در بیرون UNI')).to_have_attribute('href','https://example.invalid/second')
         page.locator('nav a[data-lesson-entry]').click();video=page.locator('[data-video-panel] video');audio=page.locator('[data-audio-panel] audio');page.wait_for_function('document.querySelector("video")?.readyState>=2 && document.querySelector("audio")?.readyState>=2')
         assert video.evaluate('v=>v.paused && v.videoWidth===160 && v.duration>=7.9')
         video.evaluate('v=>v.play()');page.wait_for_function('document.querySelector("video").currentTime>0.3');assert audio.evaluate('a=>a.paused')
