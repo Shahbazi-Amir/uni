@@ -90,6 +90,8 @@ def main():
             page.locator('[data-assessment-panel] .assessment-language.fa').get_by_label('پاسخ شخصی',exact=True).fill('official fa')
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer').fill('official en')
             page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Self-assessment').select_option('partial')
+            page.locator('nav a').filter(has_text='داشبورد').click();study_panel.get_by_label('محل یادداشت',exact=True).fill('fixture page');study_panel.get_by_label('متن یادداشت').fill('center persisted');study_panel.get_by_role('button',name='ثبت یادداشت مرکز').click();expect(study_panel.locator('[data-all-notes]')).to_contain_text('center persisted')
+            page.locator('nav a').filter(has_text='same').click();expect(page.locator('#study-note')).to_have_value('fixture A');saved=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
             before_reload=page.evaluate("JSON.parse(localStorage.getItem('uni:study:v1:fixture-a'))")
             assert before_reload==saved, 'Study state changed during assessment/private activity'
             page.get_by_role('button',name='تغییر پوسته').click();assert page.locator('html').get_attribute('data-theme')=='dark'
@@ -102,7 +104,7 @@ def main():
             pp.get_by_role('button',name='بازیابی سؤال').click()
             expect(pp.get_by_label('پاسخ به سؤال شخصی')).to_have_value('personal fa')
             expect(page.locator('[data-assessment-panel] [data-question]')).to_have_count(1)
-            expect(page.locator('#study-status')).to_have_value('complete')
+            expect(page.locator('#study-status')).to_have_value('complete');expect(study_panel.locator('[data-extra-notes] textarea')).to_have_value('center persisted');expect(study_panel.get_by_label('محل یادداشت افزوده 1')).to_have_value('fixture page')
             audio=page.locator('audio');frame=page.locator('[data-pdf-panel] iframe')
             expect(frame).to_have_count(1);expect(audio).to_have_count(1)
             page.wait_for_function('document.querySelector("audio").readyState>=2')

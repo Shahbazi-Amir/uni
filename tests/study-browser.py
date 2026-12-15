@@ -56,5 +56,9 @@ window.mountCourse = id => {
     study.get_by_label('جست‌وجوی یادداشت‌ها').fill('extra');expect(study.locator('[data-all-notes]')).not_to_contain_text('newer note')
     with page.expect_download() as info:study.get_by_role('button',name='دریافت همه یادداشت‌ها').click()
     exported=info.value.path().read_text(encoding='utf8');assert 'newer note' in exported and '<img> extra' in exported
+    study.get_by_label('جست‌وجوی یادداشت‌ها').fill('');study.get_by_label('فیلتر درس یادداشت‌ها').select_option('same')
+    study.get_by_label('محل یادداشت',exact=True).fill('page 8');study.get_by_label('متن یادداشت').fill('center draft');study.get_by_role('button',name='ثبت یادداشت مرکز').click()
+    entry=study.locator('[data-all-notes] article').filter(has_text='center draft');expect(entry).to_contain_text('page 8');entry.get_by_role('button',name='ویرایش یادداشت').click();study.get_by_label('متن یادداشت').fill('center revised');study.get_by_role('button',name='ثبت یادداشت مرکز').click()
+    page.evaluate("mountCourse('fixture-a')");expect(study.locator('[data-all-notes]')).to_contain_text('center revised');expect(study.locator('[data-all-notes]')).not_to_contain_text('center draft')
     browser.close()
 print('C04 Chromium study panel: save, progress, course isolation, remount and safe text passed.')

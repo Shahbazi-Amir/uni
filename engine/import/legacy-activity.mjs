@@ -24,16 +24,16 @@ export function inspectLegacyBackup(raw,manifest,bank,{confirmQuestionRevision=f
   for(const [oldId,lessonId] of lessonMap){
     const status=own(maps.status,oldId),oldNote=own(maps.notes,oldId),notes=own(maps.lessonNotes,oldId);
     const statusMap={none:'not-started',study:'in-progress',done:'complete'};
-    let note='';
+    let note='',noteMeta;const extraNotes=[];
     if(str(oldNote))note=oldNote;else if(oldNote!==undefined)report.unmapped++;
     if(Array.isArray(notes))for(const n of notes){
       if(!obj(n)||!str(n.text)){report.unmapped++;continue;}
-      if(n.legacyMigrated===true&&str(oldNote)&&n.text.trim()===oldNote.trim())continue;
-      const heading=[n.place,n.updatedAt].filter(str).filter(Boolean).join(' — ');
-      note+=(note?'\n\n':'')+(heading?heading+'\n':'')+n.text;
+      const meta={place:str(n.place)?n.place:'',updatedAt:str(n.updatedAt)?n.updatedAt:''};
+      if(n.legacyMigrated===true&&str(oldNote)&&n.text.trim()===oldNote.trim()&&!noteMeta){noteMeta=meta;continue;}
+      if(n.text.trim())extraNotes.push({text:n.text,...meta});else report.unmapped++;
     }else if(notes!==undefined)report.unmapped++;
     if(status!==undefined&&!Object.hasOwn(statusMap,status))report.unmapped++;
-    if(status!==undefined||oldNote!==undefined||notes!==undefined){study.save(lessonId,{status:own(statusMap,status)??'not-started',note});report.lessons++;}
+    if(status!==undefined||oldNote!==undefined||notes!==undefined){study.save(lessonId,{status:own(statusMap,status)??'not-started',note,...(noteMeta?{noteMeta}:{}),...(extraNotes.length?{extraNotes}:{})});report.lessons++;}
     const items=own(maps.customQuestions,oldId);
     if(items===undefined)continue;
     if(!Array.isArray(items)){report.unmapped++;continue;}

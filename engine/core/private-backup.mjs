@@ -1,5 +1,6 @@
 // Private backup format: preserve raw strings, never access unrelated browser data.
 import {validResponse,responseFits,personalValid} from './activity-store.mjs';
+import {validStudyEntry} from './study-store.mjs';
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const token=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v);
 const uniq=(items,key)=>new Set(items.map(key)).size===items.length;
@@ -28,7 +29,7 @@ function validValue(kind,raw,cid){
   try{
     const d=JSON.parse(raw);
     if(!obj(d)||d.schemaVersion!==1)return false;
-    if(kind==='study')return d.courseId===cid&&Array.isArray(d.entries)&&d.entries.every(e=>obj(e)&&lessonId(e.lessonId)&&['not-started','in-progress','complete'].includes(e.status)&&typeof e.note==='string'&&(e.extraNotes===undefined||Array.isArray(e.extraNotes)&&e.extraNotes.every(n=>typeof n==='string'&&n.trim())))&&uniq(d.entries,e=>e.lessonId);
+    if(kind==='study')return d.courseId===cid&&Array.isArray(d.entries)&&d.entries.every(validStudyEntry)&&uniq(d.entries,e=>e.lessonId);
     if(kind==='personal')return Array.isArray(d.items)&&d.items.every(personalValid)&&uniq(d.items,q=>q.id);
     if(kind==='answer')return Array.isArray(d.revisions)&&uniq(d.revisions,r=>r.signature)&&d.revisions.every(r=>{
       if(!obj(r)||typeof r.signature!=='string'||!validResponse(r.response))return false;

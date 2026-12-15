@@ -10,7 +10,7 @@ const val=(r,k)=>JSON.parse(r.backup.entries.find(e=>e.key===k).value);
 assert.equal(a.report.officialResponses,0);assert.equal(b.report.officialResponses,1);assert.equal(b.report.personalResponses,1);
 assert.equal(b.report.personalQuestions,1);assert.equal(b.report.archivedSelfGrades,1);assert.ok(b.report.unmapped>=2);
 const archive=val(b,'uni:legacy:v1:machine-learning');assert.equal(archive.raw,raw);assert.equal(JSON.stringify(old),snap);
-const study=val(b,'uni:study:v1:machine-learning');assert.equal(study.entries[0].status,'complete');assert.equal(study.entries[0].note,'note\n\npage — date\ndetail');
+const study=val(b,'uni:study:v1:machine-learning');assert.equal(study.entries[0].status,'complete');assert.equal(study.entries[0].note,'note');assert.deepEqual(study.entries[0].extraNotes,[{text:'detail',place:'page',updatedAt:'date'}]);assert.deepEqual(study.entries[0].noteMeta,{place:'',updatedAt:''});
 const person=val(b,'uni:activity:v1:machine-learning:personal:l01');assert.equal(person.items[0].responses.fa.text,'my answer');
 assert.equal(person.items[0].responses.en.text,'');
 assert.deepEqual(val(b,'uni:activity:v1:machine-learning:answer:q1:fa').revisions[0].response.selection,[1]);
