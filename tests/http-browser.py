@@ -25,7 +25,7 @@ def fixture(workspace, cid):
         return dict(id=sid, kind=kind, title=sid, institution='fixture', url='https://example.invalid/'+sid, reviewStatus='verified', publicationStatus='approved', rightsEvidence='technical test fixture', **extra)
     sources = [source('slide','slide',assetPath='public-assets/slide.pdf'), source('track','podcast',assetPath='public-assets/track.wav',pdfSourceId='slide',timeline=[dict(start=0,end=1,page=1),dict(start=1,end=5,page=2)]), source('exam','exam'), source('answer','solution'), source('figure','figure',parentSourceId='exam',assetPath='public-assets/figure.png'), source('answer-figure','figure',parentSourceId='answer',assetPath='public-assets/answer.png'), source('missing-figure','figure',parentSourceId='exam',assetPath='public-assets/missing.png'), {**source('private-figure','figure',parentSourceId='exam',assetPath='public-assets/private.png'),'publicationStatus':'prohibited'}]
     manifest = dict(schemaVersion=1,id=cid,title=dict(fa=cid,en=cid),status='draft',syllabus=[],lessons=[dict(id='same',title=dict(fa='same',en='same'),sourceIds=['slide','track'])],sourceRegistry='sources/registry.json',languages=['fa','en'],assessments=[dict(id='exam-1',kind='exam',sourceId='exam',questionIds=['q1'])])
-    question = dict(id='q1',sourceId='exam',locator=dict(page=1,question=1),lessonIds=['same'],lessonEvidence=[dict(lessonId='same',sourceId='slide',locator=dict(page=1))],type='fixture',points=1,original=dict(language='en',text='technical fixture',options=[],formula='x² < y & z',figures=[dict(sourceId='figure',locator=dict(page=1),caption=dict(en='Technical figure',fa='شکل آزمون')),dict(sourceId='missing-figure',locator=dict(page=1)),dict(sourceId='private-figure',locator=dict(page=1))]),translation=dict(language='fa',text='fixture',options=[],formula='x² < y',reviewStatus='verified'),officialSolution=dict(status='verified',sourceId='answer',locator=dict(page=1),text='answer en',translation='answer fa',formulas=dict(en='x = 1',fa='x = 1'),figures=[dict(sourceId='answer-figure',locator=dict(page=1))]),educationalExplanation=dict(text=None,origin=None,reviewStatus='pending'),publicationStatus='approved')
+    question = dict(id='q1',sourceId='exam',locator=dict(page=1,question=1),lessonIds=['same'],lessonEvidence=[dict(lessonId='same',sourceId='slide',locator=dict(page=1))],type='descriptive',points=1,original=dict(language='en',text='technical fixture',options=[],formula='x² < y & z',figures=[dict(sourceId='figure',locator=dict(page=1),caption=dict(en='Technical figure',fa='شکل آزمون')),dict(sourceId='missing-figure',locator=dict(page=1)),dict(sourceId='private-figure',locator=dict(page=1))]),translation=dict(language='fa',text='fixture',options=[],formula='x² < y',reviewStatus='verified'),officialSolution=dict(status='verified',sourceId='answer',locator=dict(page=1),text='answer en',translation='answer fa',formulas=dict(en='x = 1',fa='x = 1'),figures=[dict(sourceId='answer-figure',locator=dict(page=1))]),educationalExplanation=dict(text=None,origin=None,reviewStatus='pending'),publicationStatus='approved')
     for name,value in [('course.json',manifest),('sources/registry.json',sources),('questions/registry.json',[question])]:
         (root/name).write_text(json.dumps(value),encoding='utf-8')
     png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=')
@@ -68,7 +68,27 @@ def main():
         try:
             url=launch('fixture-a');page=context.new_page();open_course(page,url)
             page.locator('#study-note').fill('fixture A');page.locator('#study-status').select_option('complete');page.get_by_role('button',name='ذخیره').click()
+            pp=page.locator('[data-personal-panel]')
+            pp.locator('summary').click()
+            pp.get_by_label('نوع سؤال').select_option('descriptive')
+            pp.get_by_label('صورت فارسی سؤال').fill('<img> private fixture')
+            pp.get_by_label('صورت انگلیسی (اختیاری)').fill('private en')
+            pp.get_by_label('پاسخ یا توضیح فارسی (اختیاری)').fill('private solution')
+            pp.get_by_role('button',name='افزودن به سؤال‌های شخصی').click()
+            expect(pp.locator('[data-personal-question]')).to_have_count(1)
+            assert pp.locator('img').count()==0
+            pp.get_by_label('پاسخ به سؤال شخصی').fill('personal fa')
+            pp.get_by_label('Personal question response').fill('personal en')
+            page.locator('[data-assessment-panel] .assessment-language.fa').get_by_label('پاسخ شخصی',exact=True).fill('official fa')
+            page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer').fill('official en')
             page.reload();expect(page.locator('#study-note')).to_have_value('fixture A')
+            expect(pp.get_by_label('پاسخ به سؤال شخصی')).to_have_value('personal fa')
+            expect(pp.get_by_label('Personal question response')).to_have_value('personal en')
+            pp.get_by_role('button',name='بایگانی سؤال').click()
+            expect(pp.get_by_role('button',name='بازیابی سؤال')).to_be_visible()
+            pp.get_by_role('button',name='بازیابی سؤال').click()
+            expect(pp.get_by_label('پاسخ به سؤال شخصی')).to_have_value('personal fa')
+            expect(page.locator('[data-assessment-panel] [data-question]')).to_have_count(1)
             expect(page.locator('#study-status')).to_have_value('complete')
             audio=page.locator('audio');frame=page.locator('[data-pdf-panel] iframe')
             expect(frame).to_have_count(1);expect(audio).to_have_count(1)
@@ -77,7 +97,9 @@ def main():
             assert frame.get_attribute('src').endswith('#page=2')
             page.locator('nav a').filter(has_text='exam').click()
             expect(page.locator('audio')).to_have_count(0)
-            fa=page.locator('.assessment-language.fa');en=page.locator('.assessment-language.en')
+            fa=page.locator('[data-assessment-panel] .assessment-language.fa');en=page.locator('[data-assessment-panel] .assessment-language.en')
+            expect(fa.get_by_label('پاسخ شخصی',exact=True)).to_have_value('official fa');expect(en.get_by_label('Your answer')).to_have_value('official en')
+            expect(page.locator('[data-personal-panel]')).to_have_count(0)
             expect(en.locator('.assessment-formula').first).to_have_text('x² < y & z')
             expect(fa.locator('.assessment-formula').first).to_have_text('x² < y')
             assert en.locator('.assessment-formula').first.get_attribute('dir')=='ltr'
@@ -103,8 +125,8 @@ def main():
             exit_course(page);expect(second.locator('#session-controls [role=status]')).to_contain_text('نشست UNI پایان یافت')
             assert second.evaluate('prior.paused && !prior.hasAttribute("src")')
             page.close();second.close()
-            url=launch('fixture-b');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('');exit_course(page);page.close()
-            url=launch('fixture-a');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('fixture A');exit_course(page)
+            url=launch('fixture-b');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('');expect(page.locator('[data-personal-question]')).to_have_count(0);expect(page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer')).to_have_value('');exit_course(page);page.close()
+            url=launch('fixture-a');page=context.new_page();open_course(page,url);expect(page.locator('#study-note')).to_have_value('fixture A');expect(page.locator('[data-personal-panel]').get_by_label('Personal question response')).to_have_value('personal en');expect(page.locator('[data-assessment-panel] .assessment-language.en').get_by_label('Your answer')).to_have_value('official en');exit_course(page)
             assert not errors,errors
             assert not external,external
         finally:

@@ -42,7 +42,7 @@ export function assessmentDocuments(course,assessment,records){
   const solutions=[...candidates].map(id=>source(course,id)).filter(s=>s?.reviewStatus==='verified'&&['solution','solutions','answer-key','answer_key','official-solution'].includes(s.kind));
   return {original:original?.reviewStatus==='rejected'?[]:original?[original]:[],solution:solutions};
 }
-export function renderAssessment(root,view,course,bank,base,env=window){
+export function renderAssessment(root,view,course,bank,base,env=window,activity=null){
   const group=view.assessment,lesson=view.lesson;
   if(!group&&!lesson)return {dispose(){}};
   const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.assessmentPanel='';panel.style.marginTop='12px';root.querySelector('main').append(panel);
@@ -84,13 +84,17 @@ export function renderAssessment(root,view,course,bank,base,env=window){
         addFormula(content.formula,box);
         addFigures(q,q.original.figures,lang,box);
         const labels=content.options.map(optionText),key=officialOptionKey(course,q,lang),selected=new Set(),opts=[];
+        let savedText='',readOk=true;
+        const status=add('small','',box);status.setAttribute('role','status');status.dataset.answerStorage='';
+        try{if(activity){const saved=activity.getAnswer(q.id,lang);saved.selection.forEach(i=>selected.add(i));savedText=saved.text;}else status.textContent=lang==='fa'?'پاسخ فقط در این نما می‌ماند.':'Response is temporary.';}catch{readOk=false;status.textContent=lang==='fa'?'خواندن پاسخ ذخیره‌شده ناموفق بود؛ دادهٔ قبلی محفوظ است.':'Saved response unreadable; original retained.';}
+        const persist=()=>{if(!activity||!readOk)return;try{activity.saveAnswer(q.id,lang,{selection:[...selected],text:savedText});status.textContent=lang==='fa'?'ذخیره شد.':'Saved.';}catch{status.textContent=lang==='fa'?'ذخیره نشد؛ پاسخ را نگه دارید.':'Not saved; retain your response.';}};
         if(labels.length){
           if(choiceTypes.includes(q.type)&&labels.every(v=>v!==null)){
             const list=add('div','',box);list.className='assessment-options';list.setAttribute('role','group');list.setAttribute('aria-label',lang==='fa'?'گزینه‌ها':'Options');
-            labels.forEach((v,i)=>{const b=add('button',v,list);b.type='button';b.className='assessment-option';b.setAttribute('aria-pressed','false');opts.push(b);b.addEventListener('click',()=>{const had=selected.has(i);if(q.type!=='multi')selected.clear();if(had)selected.delete(i);else selected.add(i);refresh();});});
+            labels.forEach((v,i)=>{const b=add('button',v,list);b.type='button';b.className='assessment-option';b.setAttribute('aria-pressed',String(selected.has(i)));opts.push(b);b.addEventListener('click',()=>{const had=selected.has(i);if(q.type!=='multi')selected.clear();if(had)selected.delete(i);else selected.add(i);persist();refresh();});});
           }else{const list=add('ul','',box);for(const v of labels)if(v!==null)add('li',v,list);}
         }else if(q.type==='descriptive'){
-          const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';
+          const entry=add('textarea','',box);entry.className='assessment-entry';entry.setAttribute('aria-label',lang==='fa'?'پاسخ شخصی':'Your answer');entry.placeholder=lang==='fa'?'پاسخ خود را بنویسید (بدون نمره‌دهی خودکار)':'Write your answer (not automatically graded)';entry.value=savedText;entry.addEventListener('input',()=>{savedText=entry.value;persist();});
         }
         const answer=answerText(course,q,lang),toggle=add('button',lang==='fa'?'جواب':'Solution',box);toggle.type='button';toggle.setAttribute('aria-expanded','false');const sol=q.officialSolution,solutionApproved=sol.status==='verified'&&panelApproved(source(course,sol.sourceId));
         const formula=solutionApproved?sol.formulas?.[lang]:null,figures=solutionApproved?(sol.figures??[]):[];

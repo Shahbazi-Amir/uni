@@ -7,6 +7,8 @@ import {renderPdfPanel} from '../media/pdf-panel.mjs';
 import {renderAudioPanel} from '../media/audio-panel.mjs';
 import {loadQuestionBank} from '../assessment/question-bank.mjs';
 import {renderAssessment} from '../assessment/assessment-panel.mjs';
+import {createActivityStore} from './activity-store.mjs';
+import {renderPersonalPanel} from './personal-panel.mjs';
 import {connectExit} from './exit-panel.mjs';
 const root = document.querySelector('#app');
 let stopped = false, pdf = null, audio = null, assessment = null, unmount = () => {};
@@ -28,15 +30,17 @@ try {
   const course = await loadCourse(readJson, id);
   const bank = await loadQuestionBank(course,readJson);
   if (stopped) throw Error('Stopped');
-  let store = null;
+  let store = null, activity=null;
   try { store = createStudyStore(window.localStorage, course.manifest); } catch {}
+  try { activity=createActivityStore(window.localStorage,course.manifest,bank); } catch {}
   const mount = () => mountShell(root, course, window, (root, view) => {
     assessment?.dispose();
     audio?.dispose();
     pdf?.dispose();
     pdf = renderPdfPanel(root, view, course, base);
     audio = renderAudioPanel(root, view, course, base, pdf);
-    assessment = renderAssessment(root,view,course,bank,base);
+    assessment = renderAssessment(root,view,course,bank,base,window,activity);
+    renderPersonalPanel(root,view,activity);
     if (!view.assessment) renderStudyPanel(root, view, store);
   });
   unmount = mount();
