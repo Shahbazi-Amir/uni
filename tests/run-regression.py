@@ -1,0 +1,35 @@
+"""T02: run the committed checks, fail closed; component scope is not full acceptance."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = ('manifest', 'course-loader', 'shell', 'study-store', 'pdf-panel', 'audio-panel', 'question-bank', 'assessment-panel', 'course-import')
+BROWSER = ('shell-browser', 'study-browser', 'pdf-browser', 'audio-browser', 'exit-browser', 'assessment-browser')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--components-only', action='store_true', help='Exclude frozen HTML and browser-over-HTTP acceptance; not full T02.')
+    args = parser.parse_args()
+    commands = [['node', f'tests/{name}.test.mjs'] for name in NODE]
+    commands += [[sys.executable, f'tests/{name}.py'] for name in (*BROWSER, 'local-server')]
+    if not args.components_only:
+        commands += [['node', 'tests/ml-baseline.mjs'], [sys.executable, 'tests/http-browser.py']]
+    failed = []
+    for command in commands:
+        print('=== ' + ' '.join(command), flush=True)
+        try:
+            if subprocess.run(command, cwd=ROOT, timeout=120).returncode:
+                failed.append(command[-1])
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(error, file=sys.stderr); failed.append(command[-1])
+    print(f'{len(commands)-len(failed)}/{len(commands)} suites passed; failures: {failed}')
+    if args.components_only:
+        print('Component scope only: frozen HTML and browser-over-HTTP acceptance NOT run.')
+    return int(bool(failed))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

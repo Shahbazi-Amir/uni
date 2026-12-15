@@ -1,0 +1,41 @@
+"""C04: real Chromium DOM interaction with injected storage (no network)."""
+from pathlib import Path
+import shutil
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=shutil.which('chromium'),headless=True,args=['--no-sandbox'])
+    page = browser.new_page()
+    page.set_content('<div id="app"></div>')
+    code='\n'.join((ROOT/'engine/core'/f).read_text(encoding='utf-8') for f in ['shell.mjs','study-store.mjs','study-panel.mjs'])
+    page.add_script_tag(type='module',content=code+'''
+const mem = new Map();
+let dispose;
+window.mountCourse = id => {
+  dispose?.();
+  const manifest={id,title:{fa:id,en:id},status:'draft',lessons:[{id:'same',title:{fa:'same',en:'same'}}]};
+  const store=createStudyStore({getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)},manifest);
+  dispose=mountShell(document.querySelector('#app'),{manifest,sources:[]},window,(root,view)=>renderStudyPanel(root,view,store));
+};
+''')
+    page.wait_for_function('typeof window.mountCourse === "function"')
+    page.evaluate("mountCourse('fixture-a')")
+    page.locator('nav a').filter(has_text='same').click()
+    page.locator('#study-note').fill('<img src=x> یادداشت')
+    page.locator('#study-status').select_option('complete')
+    page.get_by_role('button',name='ذخیره').click()
+    expect(page.get_by_role('status').last).to_have_text('ذخیره شد.')
+    page.locator('nav a').filter(has_text='داشبورد').click()
+    expect(page.get_by_role('status').last).to_contain_text('1 از 1')
+    page.evaluate("mountCourse('fixture-b')")
+    page.locator('nav a').filter(has_text='same').click()
+    expect(page.locator('#study-note')).to_have_value('')
+    expect(page.locator('#study-status')).to_have_value('not-started')
+    page.evaluate("mountCourse('fixture-a')")
+    page.locator('nav a').filter(has_text='same').click()
+    expect(page.locator('#study-note')).to_have_value('<img src=x> یادداشت')
+    expect(page.locator('#study-status')).to_have_value('complete')
+    assert page.locator('main img').count()==0
+    browser.close()
+print('C04 Chromium study panel: save, progress, course isolation, remount and safe text passed.')

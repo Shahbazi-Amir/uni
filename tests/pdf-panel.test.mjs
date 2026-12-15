@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {pdfEntries,pdfAccess,assertPdf} from '../engine/media/pdf-panel.mjs';
+const base='https://example.invalid/courses/a/';
+const s={id:'s',kind:'slide',reviewStatus:'verified',publicationStatus:'approved',rightsEvidence:'fixture',assetPath:'public-assets/a.pdf',url:'https://example.invalid/a.pdf'};
+const cases=[[s,'asset'],[{...s,publicationStatus:'link_only'},'link'],[{...s,rightsEvidence:''},'link'],[{...s,assetPath:'public-assets/../a.pdf'},'link'],[{...s,assetPath:'public-assets/%2e%2e/a.pdf'},'link'],[{...s,reviewStatus:'pending'},'local'],[{...s,reviewStatus:'rejected'},'local'],[{...s,publicationStatus:'prohibited'},'local'],[{...s,publicationStatus:'link_only',url:'javascript:alert(1)'},'local'],[{...s,publicationStatus:'link_only',url:'https://user:pass@example.invalid'},'local'],[undefined,'local']];
+for(const [v,w] of cases)assert.equal(pdfAccess(v,base).mode,w);
+assert.equal(pdfAccess(s,base).url,base+'public-assets/a.pdf');
+assert.deepEqual(pdfEntries({sources:[s,{...s,id:'n',kind:'notes'},{...s,id:'e',kind:'exam'},{...s,id:'r',reviewStatus:'rejected'}]},{sourceIds:['s','n','e','r']}).map(x=>x.id),['s','n']);
+await assertPdf(new Blob(['%PDF-1.4'],{type:'application/pdf'}));
+await assertPdf(new Blob(['%PDF-1.4']));
+await assert.rejects(assertPdf(new Blob(['not pdf'],{type:'application/pdf'})));
+await assert.rejects(assertPdf(new Blob(['%PDF-1.4'],{type:'text/html'})));
+console.log('M01: 17 policy, filtering and PDF header checks passed');

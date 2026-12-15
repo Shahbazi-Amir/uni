@@ -1,0 +1,47 @@
+// Development preview; start the course-scoped loopback server.
+import {loadCourse} from './course-loader.mjs';
+import {mountShell} from './shell.mjs';
+import {createStudyStore} from './study-store.mjs';
+import {renderStudyPanel} from './study-panel.mjs';
+import {renderPdfPanel} from '../media/pdf-panel.mjs';
+import {renderAudioPanel} from '../media/audio-panel.mjs';
+import {loadQuestionBank} from '../assessment/question-bank.mjs';
+import {renderAssessment} from '../assessment/assessment-panel.mjs';
+import {connectExit} from './exit-panel.mjs';
+const root = document.querySelector('#app');
+let stopped = false, pdf = null, audio = null, assessment = null, unmount = () => {};
+const abort = new AbortController();
+const release = () => {assessment?.dispose();audio?.dispose();pdf?.dispose();unmount();};
+const stop = () => {stopped = true;abort.abort();release();root.textContent = 'مطالعه پایان یافت.';};
+connectExit(document.querySelector('#session-controls'),stop);
+try {
+  const id = new URL(location.href).searchParams.get('course');
+  if (!id || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw Error('شناسهٔ درس نامعتبر یا غایب است.');
+  const base = new URL('../../courses/' + id + '/', import.meta.url);
+  const readJson = async path => {
+    const url = new URL(path, base);
+    if (!url.href.startsWith(base.href)) throw Error('Path outside course');
+    const response = await fetch(url, {redirect:'error',signal:abort.signal});
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    return response.json();
+  };
+  const course = await loadCourse(readJson, id);
+  const bank = await loadQuestionBank(course,readJson);
+  if (stopped) throw Error('Stopped');
+  let store = null;
+  try { store = createStudyStore(window.localStorage, course.manifest); } catch {}
+  const mount = () => mountShell(root, course, window, (root, view) => {
+    assessment?.dispose();
+    audio?.dispose();
+    pdf?.dispose();
+    pdf = renderPdfPanel(root, view, course, base);
+    audio = renderAudioPanel(root, view, course, base, pdf);
+    assessment = renderAssessment(root,view,course,bank,base);
+    if (!view.assessment) renderStudyPanel(root, view, store);
+  });
+  unmount = mount();
+  window.addEventListener('pagehide', release);
+  window.addEventListener('pageshow', event => {if(event.persisted&&!stopped)unmount=mount();});
+} catch (error) {
+  if (!stopped) {root.textContent = 'بارگذاری درس ناموفق بود. ' + error.message;root.setAttribute('role','alert');}
+}

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""M03: foreground, course-scoped loopback server; no external dependencies."""
+import argparse
+import hmac
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+import re
+import secrets
+import signal
+from urllib.parse import urlsplit
+
+COURSE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
+JSON_PATH = re.compile(r'(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.json\Z')
+ASSET_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:pdf|mp3|m4a|wav|ogg|flac|webm)\Z', re.I)
+ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs')}
+ENGINE |= {'engine/assessment/question-bank.mjs','engine/assessment/assessment-panel.mjs'}
+MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm'}
+
+
+def contained_file(root, relative):
+    """Reject symlinks at every level, including the final file."""
+    path = root
+    for part in relative.split('/'):
+        if part in ('','.','..') or '\\' in part:
+            raise ValueError('Unsafe path')
+        path = path / part
+        if path.is_symlink():
+            raise ValueError('Symlink denied')
+    if not path.is_file() or not path.resolve().is_relative_to(root):
+        raise ValueError('Not a contained regular file')
+    return path
+
+
+def build_allowlist(root, course):
+    if not COURSE_ID.fullmatch(course):
+        raise ValueError('Invalid course id')
+    prefix = 'courses/'+course+'/'
+    manifest_path = prefix+'course.json'
+    manifest = json.loads(contained_file(root, manifest_path).read_text(encoding='utf-8'))
+    if not isinstance(manifest, dict) or manifest.get('id') != course or manifest.get('schemaVersion') != 1:
+        raise ValueError('Invalid course manifest')
+    registry = manifest.get('sourceRegistry')
+    if not isinstance(registry, str) or not JSON_PATH.fullmatch(registry):
+        raise ValueError('Invalid source registry path')
+    registry_path = prefix+registry
+    sources = json.loads(contained_file(root, registry_path).read_text(encoding='utf-8'))
+    if not isinstance(sources, list):
+        raise ValueError('Invalid source registry')
+    allowed = ENGINE | {manifest_path, registry_path, prefix+'questions/registry.json'}
+    # Never serve an asset solely because it exists in public-assets.
+    candidates = {}
+    for source in sources:
+        if not isinstance(source, dict):
+            raise ValueError('Invalid source record')
+        asset = source.get('assetPath')
+        if not isinstance(asset, str) or not ASSET_PATH.fullmatch(asset):
+            continue
+        rights = source.get('rightsEvidence')
+        permitted = source.get('reviewStatus') == 'verified' and source.get('publicationStatus') == 'approved' and isinstance(rights, str) and bool(rights.strip())
+        candidates[asset] = candidates.get(asset, True) and permitted
+    return allowed | {prefix+asset for asset, allowed in candidates.items() if allowed}
+
+
+class Server(HTTPServer):
+    allow_reuse_address = True
+    timeout = 0.25
+
+    def __init__(self, root, course, port, staged=False):
+        self.root = root.resolve()
+        self.course = course
+        self.data_root = self.root
+        if staged:
+            for name in ('local','course-imports'):
+                self.data_root = self.data_root / name
+                if self.data_root.is_symlink() or not self.data_root.is_dir():
+                    raise ValueError('Unsafe or missing staged course directory')
+        self.allowed = build_allowlist(self.data_root, course)
+        self.token = secrets.token_urlsafe(32)
+        self.stopping = False
+        super().__init__(('127.0.0.1', port), Handler)
+        self.host = f'127.0.0.1:{self.server_port}'
+        self.origin = 'http://'+self.host
+
+    def get_request(self):
+        sock, address = super().get_request()
+        sock.settimeout(3)
+        return sock, address
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def reply(self, status, data=b'', mime='text/plain; charset=utf-8', head=False):
+        self.send_response(status)
+        self.send_header('Content-Type', mime)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        self.send_header('Connection','close')
+        self.end_headers()
+        if not head:
+            self.wfile.write(data)
+
+    def host_ok(self):
+        return self.headers.get_all('Host') == [self.server.host]
+
+    def read_route(self, head=False):
+        if not self.host_ok():
+            return self.reply(403, head=head)
+        # Do not normalize/percent-decode incoming paths. Only exact allowlisted names.
+        try:
+            parsed = urlsplit(self.path)
+        except ValueError:
+            return self.reply(400, head=head)
+        if parsed.scheme or parsed.netloc or not parsed.path.startswith('/') or parsed.fragment:
+            return self.reply(400, head=head)
+        if parsed.path == '/__uni/session':
+            return self.reply(200, json.dumps({'token':self.server.token}).encode(), MIME['.json'], head)
+        relative = parsed.path[1:]
+        if relative not in self.server.allowed:
+            return self.reply(404, head=head)
+        try:
+            path = contained_file(self.server.data_root if relative.startswith('courses/') else self.server.root, relative)
+            data = path.read_bytes()
+        except (ValueError, OSError):
+            return self.reply(404, head=head)
+        return self.reply(200, data, MIME[path.suffix.lower()], head)
+
+    def do_GET(self):
+        self.read_route()
+
+    def do_HEAD(self):
+        self.read_route(head=True)
+
+    def do_POST(self):
+        if not self.host_ok() or self.headers.get_all('Origin') != [self.server.origin]:
+            return self.reply(403)
+        if self.path != '/__uni/exit':
+            return self.reply(404)
+        token = self.headers.get('X-UNI-Session','')
+        if not hmac.compare_digest(token.encode(), self.server.token.encode()):
+            return self.reply(403)
+        if self.headers.get('Content-Length','0') != '0' or self.headers.get('Transfer-Encoding'):
+            return self.reply(400)
+        self.server.stopping = True
+        self.reply(200, b'{"stopped":true}', MIME['.json'])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('course')
+    parser.add_argument('--port', type=int, default=8765, help='Use the same port for persistent browser storage; 0 chooses an available test port.')
+    parser.add_argument('--staged', action='store_true', help='Read a locally staged course; engine remains in repository root.')
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    try:
+        with Server(args.root, args.course, args.port, args.staged) as server:
+            def stop(*_):
+                server.stopping = True
+            signal.signal(signal.SIGINT, stop)
+            signal.signal(signal.SIGTERM, stop)
+            print(f'{server.origin}/engine/core/preview.html?course={args.course}', flush=True)
+            while not server.stopping:
+                server.handle_request()
+    except (OSError, ValueError, TypeError) as error:
+        parser.exit(1, f'UNI startup failed: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

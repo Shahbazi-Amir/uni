@@ -1,0 +1,72 @@
+// A02: display only approved bilingual records; no HTML interpretation.
+import {pdfAccess,assertPdf} from '../media/pdf-panel.mjs';
+const nonblank=v=>typeof v==='string'&&v.trim().length>0;
+const panelApproved=s=>s?.reviewStatus==='verified'&&s.publicationStatus==='approved'&&nonblank(s.rightsEvidence);
+const source=(course,id)=>course.sources.find(s=>s.id===id);
+export function bilingualQuestions(course,records){return records.filter(q=>q.publicationStatus==='approved'&&panelApproved(source(course,q.sourceId))&&q.translation.reviewStatus==='verified'&&nonblank(q.translation.text)&&nonblank(q.original.text));}
+export function answerText(course,q,lang){
+  const s=q.officialSolution;
+  if(s.status!=='verified'||!panelApproved(source(course,s.sourceId)))return null;
+  const value=lang==='fa'?s.translation:s.text;
+  return nonblank(value)?value:null;
+}
+export function assessmentDocuments(course,assessment,records){
+  const original=source(course,assessment.sourceId);
+  const candidates=new Set(records.filter(q=>q.officialSolution.status==='verified').map(q=>q.officialSolution.sourceId));
+  if(assessment.solutionSourceId)candidates.add(assessment.solutionSourceId);
+  const solutions=[...candidates].map(id=>source(course,id)).filter(s=>s?.reviewStatus==='verified'&&['solution','solutions','answer-key','answer_key','official-solution'].includes(s.kind));
+  return {original:original?.reviewStatus==='rejected'?[]:original?[original]:[],solution:solutions};
+}
+export function renderAssessment(root,view,course,bank,base,env=window){
+  const group=view.assessment,lesson=view.lesson;
+  if(!group&&!lesson)return {dispose(){}};
+  const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.assessmentPanel='';panel.style.marginTop='12px';root.querySelector('main').append(panel);
+  const add=(tag,text,parent=panel)=>{const e=doc.createElement(tag);e.textContent=text;parent.append(e);return e;};
+  const all=group?bank.forAssessment(group.id):bank.forLesson(lesson.id),cards=bilingualQuestions(course,all);
+  const header=add('header','');add('h2',group?(source(course,group.sourceId)?.title||group.id):'سؤال‌های مرتبط',header);
+  const count=add('p','تعداد سؤال‌های ثبت‌شده: '+all.length+' · کارت دوزبانهٔ قابل نمایش: '+cards.length,header);count.dataset.questionCount='';
+  const modes=add('div','',header);modes.className='assessment-modes';
+  const body=add('div','');let token=0,controller=null,objectUrl=null,disposed=false,mode=null;
+  const files=new Map(),buttons=new Map(),documents=group?assessmentDocuments(course,group,all):{};
+  const clear=()=>{token++;controller?.abort();controller=null;body.replaceChildren();if(objectUrl){env.URL.revokeObjectURL(objectUrl);objectUrl=null;}};
+  const available=key=>key==='bilingual'?cards.length>0:files.has(key)||(documents[key]??[]).some(s=>['asset','link'].includes(pdfAccess(s,base).mode));
+  const updateButtons=()=>{for(const [key,b] of buttons){b.disabled=!available(key);b.setAttribute('aria-pressed',String(mode===key));}};
+  const provenance=q=>{const s=source(course,q.sourceId);return [s?.title,s?.institution,s?.year,s?.term,q.locator.question!=null?'Q '+q.locator.question:null,q.locator.page!=null?'p '+q.locator.page:null,q.points!=null?q.points+' pts':null].filter(v=>v!=null&&v!=='').join(' · ');};
+  const renderCards=()=>{
+    if(!cards.length)add('p','کارت دوزبانهٔ تأییدشده موجود نیست.',body);
+    for(const q of cards){
+      const card=add('article','',body);card.className='assessment-question';card.dataset.question=q.id;
+      add('h3',provenance(q),card);
+      const row=add('div','',card);row.className='assessment-pair';
+      for(const [lang,content] of [['fa',q.translation],['en',q.original]]){
+        const box=add('section','',row);box.lang=lang;box.dir=lang==='fa'?'rtl':'ltr';box.className='assessment-language '+lang;
+        const text=add('p',content.text,box);text.style.whiteSpace='pre-wrap';
+        if(content.options.length){const list=add('ul','',box);for(const opt of content.options){const v=typeof opt==='string'?opt:nonblank(opt?.text)?[opt.label,opt.text].filter(Boolean).join(' '):null;if(v!==null)add('li',v,list);}}
+        const answer=answerText(course,q,lang),toggle=add('button',lang==='fa'?'جواب':'Solution',box);toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.disabled=answer===null;
+        const solution=add('div','',box);solution.hidden=true;solution.className='assessment-answer';
+        if(answer!==null){add('strong',lang==='fa'?'ترجمهٔ ثبت‌شدهٔ پاسخ رسمی':'Official solution',solution);add('p',answer,solution).style.whiteSpace='pre-wrap';const ss=source(course,q.officialSolution.sourceId);add('small',[ss?.title,q.officialSolution.locator?.page].filter(x=>x!=null).join(' · '),solution);}
+        toggle.addEventListener('click',()=>{solution.hidden=!solution.hidden;toggle.setAttribute('aria-expanded',String(!solution.hidden));});
+      }
+      if(q.original.figures.length)add('p','شکل‌های اصلی را در سند مرجع ببینید.',card);
+      const exp=q.educationalExplanation;if(exp.reviewStatus==='verified'&&nonblank(exp.text)){const details=add('details','',card);add('summary','توضیح آموزشی (غیررسمی)',details);add('p',exp.text,details).style.whiteSpace='pre-wrap';add('small',exp.origin,details);}
+    }
+  };
+  const displayPdf=async(blob,generation)=>{await assertPdf(blob);if(disposed||generation!==token)return;objectUrl=env.URL.createObjectURL(blob.type==='application/pdf'?blob:new Blob([blob],{type:'application/pdf'}));const link=add('a','باز کردن PDF در پنجره جدا',body);link.href=objectUrl;link.target='_blank';link.rel='noopener noreferrer';const frame=add('iframe','',body);frame.title='نمایش PDF';frame.src=objectUrl;frame.style.cssText='width:100%;height:70vh';};
+  const choose=async(key,selected)=>{
+    clear();mode=key;updateButtons();const generation=token;
+    if(key==='bilingual'){renderCards();return;}
+    if(files.has(key)){add('p','فایل محلی معرفی‌شده؛ اصالت آن مستقلاً تأیید نشده است.',body);try{await displayPdf(files.get(key),generation);}catch{if(generation===token)add('p','فایل PDF نامعتبر است.',body);}return;}
+    const candidates=(documents[key]??[]).filter(s=>['asset','link'].includes(pdfAccess(s,base).mode));
+    const s=candidates.find(s=>s.id===selected)||candidates[0];if(!s){add('p','سند در دسترس نیست؛ فایل محلی را انتخاب کنید.',body);return;}
+    if(candidates.length>1){const select=add('select','',body);select.setAttribute('aria-label','انتخاب پاسخ‌نامه');for(const item of candidates){const o=add('option',item.title||item.id,select);o.value=item.id;}select.value=s.id;select.addEventListener('change',()=>choose(key,select.value));}
+    const access=pdfAccess(s,base);
+    if(access.mode==='link'){const a=add('a','باز کردن منبع اصلی',body);a.href=access.url;a.target='_blank';a.rel='noopener noreferrer';return;}
+    controller=new AbortController();try{const r=await env.fetch(access.url,{redirect:'error',signal:controller.signal});if(!r.ok)throw Error('HTTP');await displayPdf(await r.blob(),generation);}catch{if(generation===token&&!disposed)add('p','خواندن PDF ناموفق بود؛ فایل محلی را انتخاب کنید.',body);}
+  };
+  if(group){
+    for(const [key,label] of [['original','اصل انگلیسی'],['solution','پاسخ‌نامهٔ اصلی'],['bilingual','نسخهٔ دوزبانه']]){const b=add('button',label,modes);b.type='button';b.dataset.mode=key;buttons.set(key,b);b.addEventListener('click',()=>choose(key));}
+    for(const [key,label] of [['original','معرفی PDF صورت سؤال'],['solution','معرفی PDF پاسخ‌نامه']]){const wrap=add('label',label,header),input=add('input','',wrap);input.type='file';input.accept='.pdf,application/pdf';input.setAttribute('aria-label',label);const status=add('span','',wrap);let version=0;input.addEventListener('change',async()=>{const v=++version,f=input.files?.[0];files.delete(key);updateButtons();if(mode===key)clear();status.textContent='';if(!f)return;try{if(!/\.pdf$/i.test(f.name))throw Error('extension');await assertPdf(f);if(disposed||v!==version)return;files.set(key,f);status.textContent='فایل محلی آماده است.';updateButtons();choose(key);}catch{if(!disposed&&v===version){status.textContent='فایل PDF معتبر نیست.';updateButtons();}}});}
+    updateButtons();const initial=['bilingual','original','solution'].find(available);if(initial)choose(initial);else add('p','محتوای قابل نمایش ثبت نشده است.',body);
+  }else renderCards();
+  return {dispose(){disposed=true;clear();files.clear();panel.remove();}};
+}
