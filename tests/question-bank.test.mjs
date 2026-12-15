@@ -19,3 +19,12 @@ const missing={...q,officialSolution:{status:'not_found',sourceId:null,locator:n
 const read=path=>JSON.parse(readFileSync(new URL('../courses/machine-learning/'+path,import.meta.url),'utf8'));
 const real=await loadQuestionBank({manifest:read('course.json'),sources:read('sources/registry.json')},read);assert.equal(real.courseId,'machine-learning');assert.equal(real.size,0);
 console.log('A01: 35 assertions passed; actual ML draft question registry remains empty.');
+
+const choice={...q,type:'mcq',original:{...q.original,options:['A','B']},translation:{...q.translation,options:['ب','الف']},officialSolution:{...q.officialSolution,optionIndices:{en:[1],fa:[0]}}};
+assert.deepEqual(createQuestionBank(course,[choice]).get('q1').officialSolution.optionIndices,{en:[1],fa:[0]});
+for(const optionIndices of [null,{},[],{en:[]},{en:[2]},{en:[-1]},{en:[0,0]},{en:[0,1]},{en:['1']},{fr:[0]},{fa:[2]}])assert.throws(()=>createQuestionBank(course,[{...choice,officialSolution:{...choice.officialSolution,optionIndices}}]));
+assert.throws(()=>createQuestionBank(course,[{...choice,officialSolution:{...choice.officialSolution,translation:{}}}]));
+assert.throws(()=>createQuestionBank(course,[{...choice,officialSolution:{status:'not_found',optionIndices:{en:[1]}}}]));
+assert.throws(()=>createQuestionBank({...course,sources:sources.map(x=>x.id==='answer'?{...x,publicationStatus:'link_only'}:x)},[{...choice,officialSolution:{...choice.officialSolution,text:null,translation:null}}]));
+assert.deepEqual(createQuestionBank(course,[{...choice,type:'multi',officialSolution:{...choice.officialSolution,optionIndices:{en:[0,1]}}}]).get('q1').officialSolution.optionIndices,{en:[0,1]});
+console.log('L02: 16 option key schema assertions passed');

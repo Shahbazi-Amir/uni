@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bilingualQuestions,answerText,assessmentDocuments} from '../engine/assessment/assessment-panel.mjs';
+import {bilingualQuestions,answerText,assessmentDocuments,officialOptionKey,gradeSelection} from '../engine/assessment/assessment-panel.mjs';
 import {getView,assessmentRoute,renderShell} from '../engine/core/shell.mjs';
 const source=(id,kind,publicationStatus='approved')=>({id,kind,title:id,reviewStatus:'verified',publicationStatus,rightsEvidence:'fixture'});
 const course={manifest:{id:'fixture',title:{fa:'fixture',en:'fixture'},status:'draft',lessons:[],assessments:[{id:'exam-1',kind:'exam',sourceId:'exam',solutionSourceId:'solution',questionIds:['q']}]},sources:[source('exam','exam'),source('solution','solution'),source('other','slide'),source('link','exam','link_only')]};
@@ -17,3 +17,18 @@ assert.equal(getView(course,assessmentRoute('another','exam-1')).assessment,null
 assert.match(renderShell(course,assessmentRoute('fixture','exam-1')),/آزمون‌ها/);
 assert.equal((renderShell(course,assessmentRoute('fixture','exam-1')).match(/aria-current="page"/g)||[]).length,1);
 console.log('A02: 17 policy, answer, document and navigation assertions passed');
+
+const choice={...q,type:'mcq',original:{...q.original,options:['A','B']},translation:{...q.translation,options:['ب','الف']},officialSolution:{...q.officialSolution,optionIndices:{en:[1],fa:[0]}}};
+assert.deepEqual(officialOptionKey(course,choice,'en'),[1]);
+assert.deepEqual(officialOptionKey(course,choice,'fa'),[0]);
+assert.equal(gradeSelection([1],[1]),true);assert.equal(gradeSelection([1],[0]),false);assert.equal(gradeSelection([1],[]),null);
+assert.equal(gradeSelection([0,2],[2,0]),true);assert.equal(gradeSelection([0,2],[0]),false);assert.equal(gradeSelection([0,2],[0,2,1]),false);
+assert.equal(gradeSelection([0,2],[0,0]),false);assert.equal(gradeSelection(null,[0]),null);
+for(const optionIndices of [{en:[0,1]},{en:[2]},{en:[-1]},{en:[0,0]},{en:['1']},{en:[]},{fa:[2]},{en:null}])assert.equal(officialOptionKey(course,{...choice,officialSolution:{...choice.officialSolution,optionIndices}},'en'),null);
+assert.equal(officialOptionKey(course,{...choice,publicationStatus:'pending'},'en'),null);
+assert.equal(officialOptionKey(course,{...choice,translation:{...choice.translation,reviewStatus:'pending'}},'en'),null);
+assert.equal(officialOptionKey(course,{...choice,officialSolution:{...choice.officialSolution,status:'not_verified'}},'en'),null);
+assert.equal(officialOptionKey({...course,sources:course.sources.map(s=>s.id==='solution'?{...s,publicationStatus:'link_only'}:s)},choice,'en'),null);
+assert.equal(officialOptionKey(course,{...choice,officialSolution:{...choice.officialSolution,optionIndices:{fa:[0]}}},'en'),null);
+assert.deepEqual(officialOptionKey(course,{...choice,type:'multi',officialSolution:{...choice.officialSolution,optionIndices:{en:[0,1]}}},'en'),[0,1]);
+console.log('L02: explicit per-language keys, single/multi exact match, missing/unapproved/malformed key checks passed');
