@@ -20,7 +20,7 @@ with sync_playwright() as p:
     page.add_script_tag(type='module',content=code+'''
 window.revoked=[];window.requests=[];
 window.start=(course,bytes)=>{
- const env={URL:{createObjectURL:b=>URL.createObjectURL(b),revokeObjectURL:u=>{revoked.push(u);URL.revokeObjectURL(u)}},fetch:async u=>{requests.push(u);return u.endsWith('/slide.pdf')?new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf'}}):new Response('missing',{status:404})}};
+ const env={inspectPdf:async()=>2,URL:{createObjectURL:b=>URL.createObjectURL(b),revokeObjectURL:u=>{revoked.push(u);URL.revokeObjectURL(u)}},fetch:async u=>{requests.push(u);return u.endsWith('/slide.pdf')?new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf'}}):new Response('missing',{status:404})}};
  let panel;mountShell(document.querySelector('#app'),course,window,(root,view)=>{panel?.dispose();panel=renderPdfPanel(root,view,course,'https://uni.test/courses/fixture-a/',env);});
 };
 ''')
@@ -39,6 +39,7 @@ window.start=(course,bytes)=>{
     selector.select_option('private');expect(panel.get_by_role('link',name='باز کردن منبع اصلی')).to_have_count(0)
     inp=panel.locator('input[type=file]');inp.set_input_files(dict(name='fake.pdf',mimeType='application/pdf',buffer=b'not pdf'));expect(status).to_contain_text('معتبر نیست')
     inp.set_input_files(dict(name='fixture.pdf',mimeType='application/pdf',buffer=pdf));expect(frame).to_have_count(1)
+    panel.get_by_label('شماره صفحه PDF').fill('999');panel.get_by_role('button',name='رفتن به صفحه').click();expect(status).to_contain_text('شماره صفحه معتبر نیست');assert frame.get_attribute('src').endswith('#page=1')
     local=frame.get_attribute('src').split('#')[0]
     assert page.evaluate('async u => (await (await fetch(u)).arrayBuffer()).byteLength',local)==len(pdf)
     page.locator('nav a').filter(has_text='second').click();expect(panel.locator('select option')).to_have_count(1);expect(frame).to_have_count(0)

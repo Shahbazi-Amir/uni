@@ -14,9 +14,10 @@ COURSE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
 JSON_PATH = re.compile(r'(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.json\Z')
 ASSET_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:pdf|mp3|m4a|wav|ogg|flac|webm)\Z', re.I)
 FIGURE_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:png|jpe?g)\Z', re.I)
-ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs','activity-store.mjs','attempt-store.mjs','personal-panel.mjs','private-backup.mjs','backup-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs','media-state.mjs','media-library.mjs')}
+ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs','activity-store.mjs','attempt-store.mjs','personal-panel.mjs','private-backup.mjs','backup-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs','media-state.mjs','media-library.mjs','pdf-renderer.mjs')}
 ENGINE |= {'engine/assessment/question-bank.mjs','engine/assessment/assessment-panel.mjs','engine/import/legacy-activity.mjs'}
-MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg'}
+PDFJS_ROOT = Path(__file__).resolve().parents[1] / 'node_modules/pdfjs-dist'
+MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.bcmap':'application/octet-stream','.pfb':'application/octet-stream','.ttf':'font/ttf','.otf':'font/otf','.wasm':'application/wasm'}
 
 
 def contained_file(root, relative):
@@ -75,6 +76,23 @@ def build_allowlist(root, course):
         candidates[asset] = candidates.get(asset, True) and permitted
     return allowed | {prefix+asset for asset, allowed in candidates.items() if allowed}
 
+def pdfjs_allowlist():
+    try:
+        # Only the installed pinned browser distribution, not arbitrary node_modules.
+        if PDFJS_ROOT.is_symlink() or PDFJS_ROOT.parent.is_symlink() or not PDFJS_ROOT.is_dir():
+            return set()
+        package = json.loads(contained_file(PDFJS_ROOT.resolve(), 'package.json').read_text(encoding='utf-8'))
+        if package.get('name') != 'pdfjs-dist' or package.get('version') != '4.10.38':
+            return set()
+        result = {'build/pdf.mjs','build/pdf.worker.mjs'}
+        for name in ('cmaps','standard_fonts','wasm'):
+            folder = PDFJS_ROOT/name
+            if folder.is_dir() and not folder.is_symlink():
+                result.update(name+'/'+p.name for p in folder.iterdir() if re.fullmatch(r'[A-Za-z0-9_.-]+',p.name) and not p.is_symlink() and p.is_file() and p.suffix.lower() in MIME)
+        return {'vendor/pdfjs/'+p for p in result if contained_file(PDFJS_ROOT.resolve(),p)}
+    except (OSError,ValueError,TypeError):
+        return set()
+
 
 class Server(HTTPServer):
     allow_reuse_address = True
@@ -89,7 +107,7 @@ class Server(HTTPServer):
                 self.data_root = self.data_root / name
                 if self.data_root.is_symlink() or not self.data_root.is_dir():
                     raise ValueError('Unsafe or missing staged course directory')
-        self.allowed = build_allowlist(self.data_root, course)
+        self.allowed = build_allowlist(self.data_root, course) | pdfjs_allowlist()
         self.token = secrets.token_urlsafe(32)
         self.stopping = False
         super().__init__(('127.0.0.1', port), Handler)
@@ -139,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
         if relative not in self.server.allowed:
             return self.reply(404, head=head)
         try:
-            path = contained_file(self.server.data_root if relative.startswith('courses/') else self.server.root, relative)
+            path = contained_file(PDFJS_ROOT.resolve(), relative[len('vendor/pdfjs/'):]) if relative.startswith('vendor/pdfjs/') else contained_file(self.server.data_root if relative.startswith('courses/') else self.server.root, relative)
             data = path.read_bytes()
         except (ValueError, OSError):
             return self.reply(404, head=head)

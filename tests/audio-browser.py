@@ -28,7 +28,7 @@ with sync_playwright() as p:
     page.add_script_tag(type='module',content=code+'''
 window.revoked=[];window.requests=[];
 window.start=course=>{
- const env={URL:{createObjectURL:b=>URL.createObjectURL(b),revokeObjectURL:u=>{revoked.push(u);URL.revokeObjectURL(u)}},fetch:async u=>{requests.push(u);return new Response('missing',{status:404})}};
+ const env={inspectPdf:async()=>2,URL:{createObjectURL:b=>URL.createObjectURL(b),revokeObjectURL:u=>{revoked.push(u);URL.revokeObjectURL(u)}},fetch:async u=>{requests.push(u);return new Response('missing',{status:404})}};
  let pdf,audio;mountShell(document.querySelector('#app'),course,window,(root,view)=>{audio?.dispose();pdf?.dispose();pdf=renderPdfPanel(root,view,course,'https://uni.test/courses/fixture-a/',env);audio=renderAudioPanel(root,view,course,'https://uni.test/courses/fixture-a/',pdf,env);});
 };
 ''')
@@ -49,13 +49,11 @@ window.start=course=>{
     page.wait_for_function('document.querySelector("audio")?.duration===40 && document.querySelector("audio").readyState>=2')
     apanel.get_by_label('سرعت پخش').select_option('1.5');assert audio.evaluate('a=>a.playbackRate')==1.5
     audio.evaluate('a=>a.currentTime=20');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05')
-    # Keyboard activation in the unstyled component harness, pointer in real HTTP test.
-    page.evaluate("window.seekEvents=[];document.addEventListener('click',e=>seekEvents.push([e.target.textContent,document.querySelector('audio')?.currentTime]),true)")
-    for label,target in [('۱۵ ثانیه جلو',35),('۱۵ ثانیه عقب',20)]:
-        apanel.get_by_role('button',name=label).press('Enter')
-        try:page.wait_for_function('target=>!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-target)<0.05',arg=target)
-        except Exception:
-            print('seek diagnostic',page.evaluate('({events:seekEvents,time:document.querySelector("audio")?.currentTime,paused:document.querySelector("audio")?.paused,ready:document.querySelector("audio")?.readyState})'),flush=True);raise
+    # Owner removed the extra 15-second buttons. Native seek still supports exact movement.
+    expect(apanel.get_by_role('button',name='۱۵ ثانیه جلو')).to_have_count(0)
+    expect(apanel.get_by_role('button',name='۱۵ ثانیه عقب')).to_have_count(0)
+    audio.evaluate('a=>a.currentTime=35');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-35)<0.05')
+    audio.evaluate('a=>a.currentTime=20');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05')
     apanel.get_by_label('سرعت پخش').select_option('1')
     audioinput.set_input_files(audiofile);page.wait_for_function('document.querySelector("audio")?.duration===5 && document.querySelector("audio").readyState>=2')
     audio.evaluate('a=>a.currentTime=1.5');expect(sync).to_contain_text('صفحهٔ درخواستی: 2');assert frame.get_attribute('src').endswith('#page=2')

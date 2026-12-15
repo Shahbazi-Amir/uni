@@ -107,17 +107,17 @@ def main():
             expect(pp.get_by_label('پاسخ به سؤال شخصی')).to_have_value('personal fa')
             expect(page.locator('[data-assessment-panel] [data-question]')).to_have_count(1)
             expect(page.locator('#study-status')).to_have_value('complete');expect(study_panel.locator('[data-extra-notes] textarea')).to_have_value('center persisted');expect(study_panel.get_by_label('محل یادداشت افزوده 1')).to_have_value('fixture page')
-            audio=page.locator('audio');frame=page.locator('[data-pdf-panel] iframe')
+            audio=page.locator('audio');frame=page.locator('[data-pdf-panel] canvas')
             expect(frame).to_have_count(1);expect(audio).to_have_count(1)
             page.wait_for_function('document.querySelector("audio").readyState>=2')
             audio.evaluate('a=>{a.currentTime=1.5}');expect(page.locator('[data-sync-status]')).to_contain_text('صفحهٔ درخواستی: 2')
-            assert frame.get_attribute('src').endswith('#page=2')
-            # Pointer activation in the actual styled HTTP interface, full fifteen-second seeks.
+            expect(frame).to_have_attribute('data-rendered-page','2');expect(frame).to_have_attribute('data-page-count','2')
+            # Native seek still works; custom fifteen-second controls are intentionally removed.
             page.get_by_label('انتخاب پادکست').select_option('track-long')
             page.wait_for_function('document.querySelector("audio")?.duration===40 && document.querySelector("audio").readyState>=2')
             audio.evaluate('a=>a.currentTime=20');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05')
-            page.get_by_role('button',name='۱۵ ثانیه جلو').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-35)<0.05',timeout=8000)
-            page.get_by_role('button',name='۱۵ ثانیه عقب').click();page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05',timeout=8000)
+            expect(page.get_by_role('button',name='۱۵ ثانیه جلو')).to_have_count(0);audio.evaluate('a=>a.currentTime=35');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-35)<0.05',timeout=8000)
+            expect(page.get_by_role('button',name='۱۵ ثانیه عقب')).to_have_count(0);audio.evaluate('a=>a.currentTime=20');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-20)<0.05',timeout=8000)
             page.get_by_label('انتخاب پادکست').select_option('track');page.wait_for_function('document.querySelector("audio")?.duration===5 && document.querySelector("audio").readyState>=2')
             # Actual media ended event and autoplay on a second approved local HTTP track.
             page.get_by_label('پخش خودکار بعدی').check()

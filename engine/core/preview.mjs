@@ -2,6 +2,7 @@
 import {loadCourse} from './course-loader.mjs';
 import {mountShell,routeFor} from './shell.mjs';
 import {createMediaState} from '../media/media-state.mjs';
+import {openPdfCanvas} from '../media/pdf-renderer.mjs';
 import {createMediaLibrary,renderMediaImport} from '../media/media-library.mjs';
 import {createStudyStore} from './study-store.mjs';
 import {renderStudyPanel} from './study-panel.mjs';
@@ -50,7 +51,7 @@ try {
     audio?.dispose();
     pdf?.dispose();
     if(view.lesson)try{mediaState?.visit(view.lesson.id);}catch{}
-    pdf = renderPdfPanel(root, view, course, base,window,mediaState,library);
+    pdf = renderPdfPanel(root, view, course, base,window,mediaState,library,openPdfCanvas);
     audio = renderAudioPanel(root, view, course, base, pdf,window,mediaState,library);
     renderMediaImport(root,view,course,library);
     assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts);

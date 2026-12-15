@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {audioEntries,audioType,audioAccess,timelineFor,pageAt,seekTarget} from '../engine/media/audio-panel.mjs';
+import {audioEntries,audioType,audioAccess,timelineFor,pageAt} from '../engine/media/audio-panel.mjs';
 const base='https://example.invalid/courses/a/';
 const s={id:'a',kind:'podcast',reviewStatus:'verified',publicationStatus:'approved',rightsEvidence:'fixture',assetPath:'public-assets/a.wav',url:'https://example.invalid/a.wav',pdfSourceId:'pdf',timeline:[{start:0,end:1,page:1},{start:1,end:3,page:2},{start:4,end:5,page:3}]};
 const cases=[[s,'asset'],[{...s,publicationStatus:'link_only'},'link'],[{...s,rightsEvidence:''},'link'],[{...s,assetPath:'public-assets/../a.wav'},'link'],[{...s,publicationStatus:'prohibited'},'local'],[{...s,reviewStatus:'pending'},'local'],[{...s,publicationStatus:'link_only',url:'javascript:alert(1)'},'local'],[undefined,'local']];
@@ -13,4 +13,5 @@ assert.equal(timelineFor({},[]),null);
 for(const bad of [{...s,pdfSourceId:'wrong'},{...s,timeline:[]},{...s,timeline:[{start:-1,end:1,page:1}]},{...s,timeline:[{start:0,end:0,page:1}]},{...s,timeline:[{start:0,end:1,page:0}]},{...s,timeline:[{start:0,end:2,page:1},{start:1,end:3,page:2}]},{...s,timeline:[{start:0,end:Infinity,page:1}]}])assert.throws(()=>timelineFor(bad,['pdf']));
 console.log('M02: 34 audio access, type, timeline and boundary assertions passed');
 
-assert.equal(seekTarget(20,40,15),35);assert.equal(seekTarget(20,40,-15),5);assert.equal(seekTarget(3,5,15),4.99);assert.equal(seekTarget(3,5,-15),0);assert.equal(seekTarget(0,NaN,15),null);assert.equal(seekTarget(0,0,15),null);console.log('Audio seek: forward/back, decoder-safe EOF, zero and unloaded bounds passed');
+
+const mapped=timelineFor({...s,timeline:[{start:0,end:1,page:1,pages:[{sourceId:'note',page:2}]}]},['pdf','note']);assert.deepEqual(mapped[0].pages,[{sourceId:'note',page:2}]);assert.throws(()=>timelineFor({...s,timeline:[{start:0,end:1,page:1,pages:[{sourceId:'unknown',page:2}]}]},['pdf']));console.log('Additional document page mapping validated');

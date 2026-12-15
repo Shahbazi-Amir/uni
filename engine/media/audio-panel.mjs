@@ -27,17 +27,13 @@ export function timelineFor(source,pdfIds) {
   let end=0;
   return source.timeline.map(s=>{
     if(!s||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end<=s.start||!Number.isSafeInteger(s.page)||s.page<1)throw Error('Invalid timeline interval');
-    end=s.end;return {start:s.start,end:s.end,page:s.page};
+    if(s.pages!==undefined&&(!Array.isArray(s.pages)||new Set(s.pages.map(p=>p?.sourceId)).size!==s.pages.length||s.pages.some(p=>!p||!pdfIds.includes(p.sourceId)||p.sourceId===source.pdfSourceId||!Number.isSafeInteger(p.page)||p.page<1)))throw Error('Invalid additional page mapping');
+    end=s.end;return {start:s.start,end:s.end,page:s.page,...(s.pages===undefined?{}:{pages:s.pages.map(p=>({sourceId:p.sourceId,page:p.page}))})};
   });
 }
 export function pageAt(timeline,seconds) {
   if(!Array.isArray(timeline)||!Number.isFinite(seconds)||seconds<0)return null;
   return timeline.find(s=>seconds>=s.start&&seconds<s.end)?.page??null;
-}
-export function seekTarget(current,duration,delta){
-  if(![current,duration,delta].every(Number.isFinite)||duration<=0)return null;
-  // Seek just inside the playable endpoint. Some decoders immediately reset at exact EOF.
-  return Math.max(0,Math.min(Math.max(0,duration-0.01),current+delta));
 }
 export function renderAudioPanel(root,view,course,base,pdf,env=window,mediaState=null,library=null) {
   if(!view.lesson)return {dispose(){}};
@@ -57,13 +53,10 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window,mediaState
   const controls=add('div','');controls.hidden=true;controls.dataset.audioControls='';
   const speedLabel=add('label','سرعت پخش ',controls),speed=add('select','',speedLabel);speed.setAttribute('aria-label','سرعت پخش');
   for(const n of [0.75,1,1.25,1.5,2]){const opt=add('option',n+'×',speed);opt.value=String(n);}speed.value=String(prior.audioRate??1);
-  const back=add('button','۱۵ ثانیه عقب',controls),forward=add('button','۱۵ ثانیه جلو',controls);back.type=forward.type='button';
   const autoLabel=add('label',' پخش خودکار بعدی',controls),auto=add('input','',autoLabel);auto.type='checkbox';auto.setAttribute('aria-label','پخش خودکار بعدی');
   let audio=null,url=null,controller=null,generation=0,disposed=false,track=null,timeline=null,revision=null,ready=false;
   const savePosition=()=>{if(ready&&audio&&track&&Number.isFinite(audio.currentTime))remember({audioId:track.id,audioRevision:revision,audioSeconds:audio.currentTime,audioRate:Number(speed.value)});};
   const forget=library?add('button','حذف صوت محلی ذخیره‌شده'):null;if(forget){forget.type='button';forget.hidden=true;forget.addEventListener('click',async()=>{const sid=select.value;if(!doc.defaultView.confirm('فقط نسخه ذخیره‌شده مرورگر حذف شود؟'))return;try{await library.remove(sid,revision);if(!disposed&&sid===select.value)update(false,false);}catch{status.textContent='حذف نسخه مرورگر ناموفق بود.';}});}
-  const jump=delta=>{if(!audio)return;const target=seekTarget(audio.currentTime,audio.duration,delta);if(target!==null)audio.currentTime=target;};
-  back.addEventListener('click',()=>jump(-15));forward.addEventListener('click',()=>jump(15));
   speed.addEventListener('change',()=>{if(audio){audio.playbackRate=Number(speed.value);savePosition();}});
   const close=add('button','بستن پخش‌کننده');close.type='button';close.hidden=true;const reopen=add('button','باز کردن دوباره صوت');reopen.type='button';reopen.hidden=true;
   close.addEventListener('click',()=>{clear();reopen.hidden=false;status.textContent='پخش‌کننده بسته شد؛ موقعیت ذخیره شده است.';});
@@ -71,8 +64,9 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window,mediaState
   const clear=()=>{savePosition();ready=false;close.hidden=true;controls.hidden=true;generation++;controller?.abort();controller=null;if(audio){const old=audio;audio=null;old.pause();old.removeAttribute('src');old.load();old.remove();}if(url){env.URL.revokeObjectURL(url);url=null;}syncStatus.textContent='';};
   const sync=()=>{
     if(!audio||!timeline)return;
-    const page=pageAt(timeline,audio.currentTime);
-    const message=page===null?'برای این زمان صفحه‌ای ثبت نشده است.':pdf.setPage(page,track.pdfSourceId)?'صفحهٔ درخواستی: '+page:'برای همگام‌سازی، سند PDF مرتبط را انتخاب کنید.';
+    const interval=timeline.find(s=>audio.currentTime>=s.start&&audio.currentTime<s.end),selected=pdf.getSourceId?.()??track.pdfSourceId;
+    const page=interval?(selected===track.pdfSourceId?interval.page:interval.pages?.find(p=>p.sourceId===selected)?.page??null):null;
+    const message=!interval?'برای این زمان صفحه‌ای ثبت نشده است.':page===null?'برای همگام‌سازی، سند PDF مرتبط را انتخاب کنید.':pdf.setPage(page,selected)?'صفحهٔ درخواستی: '+page:'برای همگام‌سازی، سند PDF مرتبط را انتخاب کنید.';
     if(syncStatus.textContent!==message)syncStatus.textContent=message;
   };
   const setupTimeline=()=>{try{timeline=timelineFor(track,pdfIds);syncStatus.textContent=timeline?'همگام‌سازی بر اساس زمان ثبت‌شده.':'زمان‌بندی صفحه ثبت نشده است.';}catch{timeline=null;syncStatus.textContent='زمان‌بندی نامعتبر؛ صوت بدون همگام‌سازی پخش می‌شود.';}};
