@@ -8,13 +8,14 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import subprocess
 from urllib.parse import urlsplit
 
 COURSE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
 JSON_PATH = re.compile(r'(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.json\Z')
 ASSET_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:pdf|mp3|m4a|wav|ogg|flac|webm)\Z', re.I)
 FIGURE_PATH = re.compile(r'public-assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:png|jpe?g)\Z', re.I)
-ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs','activity-store.mjs','attempt-store.mjs','personal-panel.mjs','private-backup.mjs','backup-panel.mjs','resource-directory.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs','media-state.mjs','media-library.mjs','pdf-renderer.mjs','course-intake.mjs','video-panel.mjs')}
+ENGINE = {'engine/core/'+name for name in ('preview.html','preview.mjs','manifest.mjs','course-loader.mjs','shell.mjs','study-store.mjs','study-panel.mjs','exit-panel.mjs','activity-store.mjs','attempt-store.mjs','personal-panel.mjs','private-backup.mjs','backup-panel.mjs','resource-directory.mjs','course-transfer.mjs','ml-review-panel.mjs')} | {'engine/media/'+name for name in ('pdf-panel.mjs','audio-panel.mjs','media-state.mjs','media-library.mjs','pdf-renderer.mjs','course-intake.mjs','video-panel.mjs')}
 ENGINE |= {'engine/assessment/question-bank.mjs','engine/assessment/assessment-panel.mjs','engine/assessment/private-assessment-intake.mjs','engine/import/legacy-activity.mjs'}
 PDFJS_ROOT = Path(__file__).resolve().parents[1] / 'node_modules/pdfjs-dist'
 MIME = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.pdf':'application/pdf','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.webm':'audio/webm','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.bcmap':'application/octet-stream','.pfb':'application/octet-stream','.ttf':'font/ttf','.otf':'font/otf','.wasm':'application/wasm'}
@@ -98,7 +99,7 @@ class Server(HTTPServer):
     allow_reuse_address = True
     timeout = 0.25
 
-    def __init__(self, root, course, port, staged=False, intake=False):
+    def __init__(self, root, course, port, staged=False, intake=False, review=False):
         self.root = root.resolve()
         self.course = course
         self.data_root = self.root
@@ -108,6 +109,16 @@ class Server(HTTPServer):
                 if self.data_root.is_symlink() or not self.data_root.is_dir():
                     raise ValueError('Unsafe or missing staged course directory')
         self.allowed = (ENGINE if intake else build_allowlist(self.data_root, course)) | pdfjs_allowlist()
+        self.review = review
+        self.review_files = {}
+        if review:
+            # Run the existing frozen-HTML migration, in memory, without staging or overwriting files.
+            result = subprocess.run(['node', str(self.root/'scripts/migrate-ml.mjs'), '--review-json'], cwd=self.root, capture_output=True, check=True, timeout=30)
+            draft = json.loads(result.stdout)
+            if draft['manifest']['id'] != 'machine-learning' or draft['report']['questions'] != 116:
+                raise ValueError('Unexpected ML review draft')
+            prefix = 'courses/machine-learning/'
+            self.review_files = {prefix+name:json.dumps(draft[key],ensure_ascii=False).encode('utf-8') for name,key in [('course.json','manifest'),('sources/registry.json','sources'),('questions/registry.json','questions'),('review.json','report'),('exclusions.json','exclusions')]}
         self.token = secrets.token_urlsafe(32)
         self.stopping = False
         super().__init__(('127.0.0.1', port), Handler)
@@ -153,7 +164,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, head=head)
         if parsed.path == '/__uni/session':
             return self.reply(200, json.dumps({'token':self.server.token}).encode(), MIME['.json'], head)
+        if parsed.path == '/__uni/catalog':
+            return self.reply(200, json.dumps({'mlReview':self.server.review}).encode(), MIME['.json'], head)
         relative = parsed.path[1:]
+        if relative in self.server.review_files:
+            return self.reply(200, self.server.review_files[relative], MIME['.json'], head)
         if relative not in self.server.allowed:
             return self.reply(404, head=head)
         try:
@@ -188,13 +203,17 @@ def main():
     parser.add_argument('course',nargs='?')
     parser.add_argument('--intake',action='store_true',help='Start private course intake without any registered course.')
     parser.add_argument('--port', type=int, default=8765, help='Use the same port for persistent browser storage; 0 chooses an available test port.')
+    parser.add_argument('--review', action='store_true',help='Unified private intake and frozen ML review; no file writes.')
     parser.add_argument('--staged', action='store_true', help='Read a locally staged course; engine remains in repository root.')
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
+    if args.review:
+        if args.course or args.staged: parser.error('--review cannot be combined with a course or --staged')
+        args.intake = True
     if args.intake and (args.course or args.staged) or not args.intake and not args.course:
         parser.error('Choose a course or --intake (without --staged).')
     try:
-        with Server(args.root, args.course, args.port, args.staged,args.intake) as server:
+        with Server(args.root, args.course, args.port, args.staged,args.intake,args.review) as server:
             def stop(*_):
                 server.stopping = True
             signal.signal(signal.SIGINT, stop)
@@ -203,7 +222,7 @@ def main():
             print(f'{server.origin}/engine/core/preview.html?{query}', flush=True)
             while not server.stopping:
                 server.handle_request()
-    except (OSError, ValueError, TypeError) as error:
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'UNI startup failed: {error}\n')
 
 

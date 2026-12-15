@@ -5,10 +5,11 @@ const rev=v=>v===null||typeof v==='string';
 const fields=['pdfId','pdfRevision','pdfPage','audioId','audioRevision','audioSeconds','audioRate','videoId','videoRevision','videoSeconds'];
 const defaults=()=>({pdfId:null,pdfRevision:null,pdfPage:1,audioId:null,audioRevision:null,audioSeconds:0,audioRate:1,videoId:null,videoRevision:null,videoSeconds:0});
 const valid=e=>object(e)&&id(e.lessonId)&&(e.pdfId===null||id(e.pdfId))&&(e.audioId===null||id(e.audioId))&&rev(e.pdfRevision)&&rev(e.audioRevision)&&Number.isSafeInteger(e.pdfPage)&&e.pdfPage>=1&&Number.isFinite(e.audioSeconds)&&e.audioSeconds>=0&&[0.75,1,1.25,1.5,2].includes(e.audioRate)&&(e.videoId===undefined||e.videoId===null||id(e.videoId))&&(e.videoRevision===undefined||rev(e.videoRevision))&&(e.videoSeconds===undefined||Number.isFinite(e.videoSeconds)&&e.videoSeconds>=0);
+export const validMediaState=(d,cid)=>object(d)&&d.schemaVersion===1&&d.courseId===cid&&(d.lastLesson===null||id(d.lastLesson))&&Array.isArray(d.entries)&&d.entries.every(valid)&&new Set(d.entries.map(e=>e.lessonId)).size===d.entries.length;
 export function createMediaState(storage,course){
   const cid=course.manifest.id,key='uni:media:v1:'+cid,lessons=new Map(course.manifest.lessons.map(l=>[l.id,l]));
   if(!id(cid))throw Error('Invalid media course');
-  const read=()=>{const raw=storage.getItem(key);if(raw===null)return {schemaVersion:1,courseId:cid,lastLesson:null,entries:[]};let d;try{d=JSON.parse(raw);}catch{throw Error('Invalid media state; original retained');}if(!object(d)||d.schemaVersion!==1||d.courseId!==cid||!(d.lastLesson===null||id(d.lastLesson))||!Array.isArray(d.entries)||!d.entries.every(valid)||new Set(d.entries.map(e=>e.lessonId)).size!==d.entries.length)throw Error('Invalid media state; original retained');return d;};
+  const read=()=>{const raw=storage.getItem(key);if(raw===null)return {schemaVersion:1,courseId:cid,lastLesson:null,entries:[]};let d;try{d=JSON.parse(raw);}catch{throw Error('Invalid media state; original retained');}if(!validMediaState(d,cid))throw Error('Invalid media state; original retained');return d;};
   const get=lessonId=>{if(!lessons.has(lessonId))throw Error('Unknown lesson');return {lessonId,...defaults(),...read().entries.find(e=>e.lessonId===lessonId)};};
   const lastLesson=()=>{const l=read().lastLesson;return lessons.has(l)?l:null;};
   const write=d=>storage.setItem(key,JSON.stringify(d));

@@ -24,7 +24,7 @@ export function fileRole(file){
   const slide=/(^|[^a-z])slides?([^a-z]|$)|اسلاید/.test(name),note=/(^|[^a-z])notes?([^a-z]|$)|جزوه/.test(name);
   return {type:'pdf',role:slide===note?'':slide?'slide':/(^|[^a-z])b([^a-z]|$)/.test(name)?'notes-b':'notes-a'};
 }
-function validateLocal(record){
+export function validateLocal(record){
   const {manifest,sources,questions}=record??{};
   if(!manifest?.id?.startsWith('local-')||manifest.status!=='draft'||!Array.isArray(sources)||sources.some(s=>s.reviewStatus!=='pending'||s.publicationStatus!=='prohibited'||s.assetPath!=null||s.url!=null||s.localRole==='link'&&(s.kind!=='link'||!safeSourceUrl(s.localLink)||!nonempty(s.localOrigin))||s.localRole!=='link'&&s.localLink!=null)||!Array.isArray(questions))throw Error('Invalid private draft');
   for(const result of [validateManifest(manifest,manifest.id),validateSourceRegistry(sources),validateSourceLinks(manifest,sources)])if(!result.ok)throw Error(result.errors.join('; '));
@@ -130,11 +130,12 @@ export function renderLocalQuestionReview(root,view,record,env=window){
 }
 export async function listLocalCourses(indexedDB){return (await queryCourses(indexedDB,s=>s.getAll())).map(validateLocal).map(r=>r.manifest);}
 export function intakeCourse(){return {manifest:{schemaVersion:1,id:'local-intake',title:{fa:'ورود دوره محلی',en:'Local course intake'},status:'draft',syllabus:[],languages:['fa','en'],sourceRegistry:'sources/registry.json',lessons:[],assessments:[]},sources:[],questions:[]};}
-export function renderCourseIntake(root,view,env=window){
+export function renderCourseIntake(root,view,env=window,catalog={}){
   if(view.lesson||view.assessment||view.practice)return;
   const doc=root.ownerDocument,panel=doc.createElement('section');panel.className='card';panel.dataset.courseIntake='';root.querySelector('main').append(panel);
   const add=(tag,text,parent=panel)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el;};
   add('h2','دورهٔ خصوصی از فایل‌های فعلی');
+  if(catalog.mlReview){const a=add('a','یادگیری ماشین — بانک مهاجرت‌یافته برای بازبینی');a.href='?course=machine-learning';a.style.display='block';}
   const list=add('div','');const courseHref=cid=>'?course='+encodeURIComponent(cid)+'&local=1';
   listLocalCourses(env.indexedDB).then(manifests=>{for(const m of manifests){const a=add('a',m.title.fa,list);a.href=courseHref(m.id);a.style.display='block';}}).catch(()=>add('p','خواندن دوره‌های محلی ممکن نیست.',list));
   if(view.courseId!=='local-intake'){const a=add('a','ایجاد دوره محلی جدید');a.href='?intake=1';return;}

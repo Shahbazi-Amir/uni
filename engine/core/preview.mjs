@@ -17,6 +17,8 @@ import {createActivityStore} from './activity-store.mjs';
 import {createAttemptStore} from './attempt-store.mjs';
 import {renderBackupPanel} from './backup-panel.mjs';
 import {renderPersonalPanel} from './personal-panel.mjs';
+import {renderCourseTransfer} from './course-transfer.mjs';
+import {renderMlReview} from './ml-review-panel.mjs';
 import {connectExit} from './exit-panel.mjs';
 const root = document.querySelector('#app');
 let stopped = false, pdf = null, audio = null, video = null, assessment = null, unmount = () => {};
@@ -38,7 +40,9 @@ try {
     if (!response.ok) throw Error('HTTP ' + response.status);
     return response.json();
   };
+  const catalog=await fetch('/__uni/catalog',{redirect:'error',signal:abort.signal}).then(r=>r.ok?r.json():{}).catch(()=>({}));
   const course = await loadCourse(readJson, id);
+  if(catalog.mlReview===true&&id==='machine-learning'&&!local){course.mlReview=true;course.migrationReport=await readJson('review.json');course.exclusions=await readJson('exclusions.json');}
   if(local&&!intake)course.privateLocal=true;
   const bank = await loadQuestionBank(course,readJson);
   if (stopped) throw Error('Stopped');
@@ -58,16 +62,18 @@ try {
     video?.dispose();
     audio?.dispose();
     pdf?.dispose();
-    if(intake){renderCourseIntake(root,view,window);return;}
+    if(intake){renderCourseIntake(root,view,window,catalog);renderCourseTransfer(root,view,window,null,null,catalog);return;}
     if(view.lesson)try{mediaState?.visit(view.lesson.id);}catch{}
     pdf = renderPdfPanel(root, view, course, base,window,mediaState,library,openPdfCanvas);
     audio = renderAudioPanel(root, view, course, base, pdf,window,mediaState,library);
     video=renderVideoPanel(root,view,course,window,mediaState,library);
     renderResourceDirectory(root,view,course);
     renderMediaImport(root,view,course,library);
-    renderCourseIntake(root,view,window);
+    renderCourseIntake(root,view,window,catalog);
     if(local){renderLocalQuestionReview(root,view,local,window);renderLocalReferenceEditor(root,view,local,window);}
-    assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts,library,course.privateLocal?openPdfCanvas:null);
+    assessment = renderAssessment(root,view,course,bank,base,window,activity,attempts,library,course.privateLocal||course.mlReview?openPdfCanvas:null);
+    if(course.mlReview)renderMlReview(root,view,course,bank,privateStorage,activity);
+    renderCourseTransfer(root,view,window,course,bank,catalog);
     renderPersonalPanel(root,view,activity);
     renderBackupPanel(root,view,privateStorage,course.manifest,bank);
     if (!view.assessment&&!view.practice) renderStudyPanel(root, view, store);

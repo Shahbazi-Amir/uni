@@ -9,12 +9,13 @@ import {inspectCourse} from '../engine/import/course-import.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const args=process.argv.slice(2);
 try{
-  if(args.length>1||(args.length===1&&args[0]!=='--write-draft'))throw Error('Usage: node scripts/migrate-ml.mjs [--write-draft]');
+  if(args.length>1||(args.length===1&&!['--write-draft','--review-json'].includes(args[0])))throw Error('Usage: node scripts/migrate-ml.mjs [--write-draft]');
   const bytes=await readFile(join(root,'courses/machine-learning/index.html'));
   const sha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
   const draft=buildMlDraft(bytes.toString('utf8'),sha),bank=createQuestionBank({manifest:draft.manifest,sources:draft.sources},draft.questions);
   if(bank.size!==116)throw Error('Bank validation failed');
-  if(args.length){
+  if(args[0]==='--review-json'){console.log(JSON.stringify({manifest:draft.manifest,sources:draft.sources,questions:draft.questions,report:draft.report,exclusions:draft.exclusions}));}
+  else if(args.length){
     let dest=root;
     for(const part of ['local','ml-migration']){dest=join(dest,part);try{await mkdir(dest);}catch(e){if(e.code!=='EEXIST')throw e;}const stat=await lstat(dest);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('Unsafe output directory');}
     dest=join(dest,'machine-learning');await mkdir(dest);
