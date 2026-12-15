@@ -21,11 +21,14 @@ export function createStudyStore(storage, manifest) {
     if (!ids.has(lessonId)) throw Error('Unknown lesson');
     return read().entries.find(e => e.lessonId === lessonId) || {lessonId,status:'not-started',note:''};
   }
-  function save(lessonId, {status,note}) {
+  function save(lessonId, {status,note}, expected) {
     if (!ids.has(lessonId)) throw Error('Unknown lesson');
     const entry = {lessonId,status,note};
     if (!validEntry(entry)) throw Error('Invalid study entry');
     const state = read();
+    const prior = state.entries.find(e => e.lessonId === lessonId) || {lessonId,status:'not-started',note:''};
+    if (expected !== undefined && (!validEntry(expected) || expected.lessonId !== lessonId || expected.status !== prior.status || expected.note !== prior.note))
+      throw Error('Study state changed; original retained');
     state.entries = [...state.entries.filter(e => e.lessonId !== lessonId),entry];
     storage.setItem(key,JSON.stringify(state));
     return entry;

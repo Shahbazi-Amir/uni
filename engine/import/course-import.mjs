@@ -36,6 +36,9 @@ async function inspect(input){
     if(s.assetPath!=null){
       if(typeof s.assetPath!=='string'||(s.kind==='figure'?!figureAssetPath(s.assetPath):!asset.test(s.assetPath)))throw Error('Unsafe or unsupported asset path: '+s.id);
       if(!approved(s))throw Error('Asset requires verified approved source and rights evidence: '+s.id);
+      if(sources.some(x=>x.assetPath===s.assetPath&&!approved(x)))throw Error('Conflicting asset permissions: '+s.id);
+      if([...pdfKinds,'exam','exercise',...solutionKinds].includes(s.kind)&&!/\.pdf$/i.test(s.assetPath))throw Error('Document asset must be PDF: '+s.id);
+      if(['audio','podcast'].includes(s.kind)&&!/\.(?:mp3|m4a|wav|ogg|flac|webm)$/i.test(s.assetPath))throw Error('Audio asset extension required: '+s.id);
       if(s.kind==='figure'){
         const parent=map.get(s.parentSourceId);
         if(!parent||parent.id===s.id||!approved(parent)||!['exam','exercise',...solutionKinds].includes(parent.kind))throw Error('Figure needs an approved assessment/solution parent: '+s.id);

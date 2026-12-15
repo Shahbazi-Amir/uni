@@ -12,6 +12,7 @@ with sync_playwright() as p:
     page.add_script_tag(type='module',content=code+'''
 const mem = new Map();
 let dispose;
+window.updateStudyFromOtherView = id => { const key='uni:study:v1:'+id; const state=JSON.parse(mem.get(key)); state.entries[0].note='newer note'; mem.set(key,JSON.stringify(state)); };
 window.mountCourse = id => {
   dispose?.();
   const manifest={id,title:{fa:id,en:id},status:'draft',lessons:[{id:'same',title:{fa:'same',en:'same'}}]};
@@ -42,5 +43,12 @@ window.mountCourse = id => {
     expect(page.locator('#study-note')).to_have_value('<img src=x> یادداشت')
     expect(page.locator('#study-status')).to_have_value('complete')
     assert page.locator('main img').count()==0
+    page.locator('#study-note').fill('unsaved draft')
+    page.evaluate("updateStudyFromOtherView('fixture-a')")
+    study.get_by_role('button',name='ذخیره',exact=True).click()
+    expect(study.get_by_role('status')).to_contain_text('دادهٔ قبلی بازنویسی نشد')
+    expect(page.locator('#study-note')).to_have_value('unsaved draft')
+    page.evaluate("mountCourse('fixture-a')")
+    expect(page.locator('#study-note')).to_have_value('newer note')
     browser.close()
 print('C04 Chromium study panel: save, progress, course isolation, remount and safe text passed.')

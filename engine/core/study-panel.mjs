@@ -19,7 +19,7 @@ export function renderStudyPanel(root, view, store) {
       feedback.textContent = `تکمیل‌شده: ${p.complete} از ${p.total} · در حال مطالعه: ${p.inProgress}`;
       return;
     }
-    const entry = store.get(view.lesson.id);
+    let entry = store.get(view.lesson.id);
     const form = add('form','');
     const label = add('label','وضعیت مطالعه',form); label.htmlFor = 'study-status';
     const select = add('select','',form); select.id = 'study-status'; select.style.display = 'block';
@@ -32,8 +32,8 @@ export function renderStudyPanel(root, view, store) {
     const save = add('button','ذخیره',form); save.type = 'submit';
     form.addEventListener('submit', event => {
       event.preventDefault();
-      try { store.save(view.lesson.id,{status:select.value,note:note.value}); feedback.textContent = 'ذخیره شد.'; }
-      catch { feedback.textContent = 'ذخیره انجام نشد؛ متن را نگه دارید.'; }
+      try { entry = store.save(view.lesson.id,{status:select.value,note:note.value},entry); feedback.textContent = 'ذخیره شد.'; }
+      catch (error) { feedback.textContent = error?.message === 'Study state changed; original retained' ? 'دادهٔ ذخیره‌شده تغییر کرده است؛ متن خود را کپی کنید و صفحه را تازه کنید. دادهٔ قبلی بازنویسی نشد.' : 'ذخیره انجام نشد؛ متن را نگه دارید.'; }
     });
   } catch { feedback.textContent = 'دسترسی به دادهٔ مطالعه ممکن نیست؛ دادهٔ قبلی بازنویسی نشده است.'; }
 }

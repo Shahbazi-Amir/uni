@@ -24,3 +24,15 @@ const cases = [
   () => assert.throws(()=>createStudyStore(storage,manifest('../bad')),/Invalid course/)
 ];
 cases.forEach(fn=>fn());console.log(`${cases.length} study-store unit tests passed`);
+
+const before=a.get('same');
+const second=createStudyStore(storage,manifest('fixture-a'));
+second.save('same',{status:'in-progress',note:'newer tab'},before);
+assert.throws(()=>a.save('same',{status:'complete',note:'stale tab'},before),/Study state changed/);
+assert.equal(a.get('same').note,'newer tab');
+const updated=a.save('same',{status:'complete',note:'resolved'},a.get('same'));
+second.save('other',{status:'complete',note:'different lesson'});
+a.save('same',{status:'complete',note:'next edit'},updated);
+assert.equal(a.get('other').note,'different lesson');
+assert.equal(a.get('same').note,'next edit');
+console.log('Study: stale form conflict, explicit retry, different lesson preservation passed');

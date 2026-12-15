@@ -42,3 +42,10 @@ assert.equal(rollback.data.size,1);
 const wrong=makeStorage();
 assert.throws(()=>restoreBackup(wrong,backup,'fixture-b'));assert.equal(wrong.data.size,0);
 console.log('Restore: 16 additive, idempotent, conflict and rollback checks passed');
+
+// A restore must not accept a study record that the actual study store will reject.
+const invalidStudy={...backup,entries:[{key:study,value:JSON.stringify({schemaVersion:1,courseId:'fixture-a',entries:[{lessonId:'bad_id',status:'complete',note:'not loadable'}]})}]};
+const untouched=makeStorage();
+assert.throws(()=>restoreBackup(untouched,invalidStudy,'fixture-a'),/Invalid backup record/);
+assert.equal(untouched.data.size,0);
+console.log('Backup: invalid study identity rejected before any write');

@@ -44,8 +44,12 @@ try{
     await set('sources/registry.json',[source,exam,{...figure,...bad}]);await assert.rejects(inspectCourse(input));
   }
   await set('sources/registry.json',[source,exam,figure,{...figure,id:'conflict',publicationStatus:'prohibited'}]);await assert.rejects(inspectCourse(input));
+  await set('sources/registry.json',[source,{...source,id:'denied-copy',publicationStatus:'prohibited'}]);await assert.rejects(inspectCourse(input),/Conflicting asset permissions/);
+  await writeFile(join(input,'public-assets/fixture.wav'),'technical fixture');
+  await set('sources/registry.json',[{...source,assetPath:'public-assets/fixture.wav'}]);await assert.rejects(inspectCourse(input),/Document asset must be PDF/);
+  await set('sources/registry.json',[source,{...source,id:'audio',kind:'podcast'}]);await assert.rejects(inspectCourse(input),/Audio asset extension required/);
   await set('sources/registry.json',[source]);
-  console.log('L02: figure staging policy checks passed');
+  console.log('L02: figure staging, conflicting rights and media-type policy checks passed');
   // The staged data is served with the same engine, not copied into the tracked courses directory.
   await mkdir(join(workspace,'engine','core'),{recursive:true});await writeFile(join(workspace,'engine','core','preview.html'),'fixture engine');
   const server=spawn('python3',[fileURLToPath(new URL('../scripts/serve-uni.py',import.meta.url)),'fixture-a','--root',workspace,'--staged','--port','0'],{stdio:['ignore','pipe','pipe']});
