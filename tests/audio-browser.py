@@ -33,13 +33,17 @@ window.start=course=>{
     page.evaluate('course=>start(course)',dict(manifest=manifest,sources=sources))
     page.locator('nav a').filter(has_text='first').click()
     pdfpanel=page.locator('[data-pdf-panel]');apanel=page.locator('[data-audio-panel]')
-    expect(apanel.locator('select option')).to_have_count(3)
-    pdfinput=pdfpanel.locator('input');audioinput=apanel.locator('input');frame=pdfpanel.locator('iframe');audio=apanel.locator('audio');sync=apanel.locator('[data-sync-status]')
+    expect(apanel.get_by_label('انتخاب پادکست').locator('option')).to_have_count(3)
+    pdfinput=pdfpanel.locator('input');audioinput=apanel.get_by_label('انتخاب صوت محلی');frame=pdfpanel.locator('iframe');audio=apanel.locator('audio');sync=apanel.locator('[data-sync-status]')
     pdffile=dict(name='fixture.pdf',mimeType='application/pdf',buffer=pdf.getvalue());audiofile=dict(name='fixture.wav',mimeType='audio/wav',buffer=wav.getvalue())
     pdfinput.set_input_files(pdffile);expect(frame).to_have_count(1)
     audioinput.set_input_files(audiofile);expect(audio).to_have_count(1)
     page.wait_for_function('document.querySelector("audio").readyState>=1',timeout=6000)
     assert audio.evaluate('a=>a.duration')==5
+    apanel.get_by_label('سرعت پخش').select_option('1.5');assert audio.evaluate('a=>a.playbackRate')==1.5
+    apanel.get_by_role('button',name='۱۰ ثانیه جلو').click();assert audio.evaluate('a=>a.currentTime')==5
+    apanel.get_by_role('button',name='۱۰ ثانیه عقب').click();assert audio.evaluate('a=>a.currentTime')==0
+    apanel.get_by_label('سرعت پخش').select_option('1')
     audio.evaluate('a=>a.currentTime=1.5');expect(sync).to_contain_text('صفحهٔ درخواستی: 2');assert frame.get_attribute('src').endswith('#page=2')
     audio.evaluate('a=>a.currentTime=3.5');expect(sync).to_contain_text('صفحه‌ای ثبت نشده')
     audio.evaluate('a=>a.currentTime=1.5');expect(sync).to_contain_text('صفحهٔ درخواستی: 2')
@@ -48,14 +52,18 @@ window.start=course=>{
     page.wait_for_function('document.querySelector("audio").readyState>=2 && !document.querySelector("audio").seeking',timeout=6000)
     print('Checking playback and cleanup...',flush=True)
     audio.evaluate('a=>{window.oldAudio=a;a.play().catch(e=>{window.playError=String(e)})}');page.wait_for_function('oldAudio.currentTime>1.55 && !oldAudio.paused',timeout=6000, polling=100)
-    oldurl=audio.get_attribute('src');apanel.locator('select').select_option('second-track');expect(audio).to_have_count(0);assert page.evaluate('oldAudio.paused && !oldAudio.hasAttribute("src")');assert oldurl in page.evaluate('revoked')
+    oldurl=audio.get_attribute('src');apanel.get_by_label('انتخاب پادکست').select_option('second-track');expect(audio).to_have_count(0);assert page.evaluate('oldAudio.paused && !oldAudio.hasAttribute("src")');assert oldurl in page.evaluate('revoked')
     audioinput.set_input_files(dict(name='fake.html',mimeType='text/html',buffer=b'bad'));expect(apanel.get_by_role('status')).to_contain_text('نامعتبر')
     audioinput.set_input_files(audiofile);expect(audio).to_have_count(1);expect(sync).to_contain_text('زمان‌بندی صفحه ثبت نشده')
     page.wait_for_function('document.querySelector("audio").readyState>=2 && !document.querySelector("audio").seeking',timeout=6000)
     print('Checking playback and cleanup...',flush=True)
     audio.evaluate('a=>{window.oldAudio=a;a.play().catch(e=>{window.playError=String(e)})}');page.wait_for_function('oldAudio.currentTime>0 && !oldAudio.paused',timeout=6000, polling=100)
-    oldurl=audio.get_attribute('src');page.locator('nav a').filter(has_text='second').click();expect(audio).to_have_count(0);assert page.evaluate('oldAudio.paused && !oldAudio.hasAttribute("src")');assert oldurl in page.evaluate('revoked')
-    page.locator('nav a').filter(has_text='first').click();apanel.locator('select').select_option('link');expect(apanel.get_by_role('link',name='باز کردن منبع صوت اصلی')).to_have_attribute('href','https://example.invalid/link');expect(audio).to_have_count(0)
+    # Ended on a local track advances to the next registered source without fetching a link-only asset.
+    apanel.get_by_label('پخش خودکار بعدی').check();audio.evaluate("a=>a.dispatchEvent(new Event('ended'))")
+    expect(apanel.get_by_label('انتخاب پادکست')).to_have_value('link');expect(audio).to_have_count(0)
+    apanel.get_by_label('انتخاب پادکست').select_option('second-track');audioinput.set_input_files(audiofile);expect(audio).to_have_count(1)
+    audio.evaluate('a=>{window.oldAudio=a}');oldurl=audio.get_attribute('src');page.locator('nav a').filter(has_text='second').click();expect(audio).to_have_count(0);assert page.evaluate('oldAudio.paused && !oldAudio.hasAttribute("src")');assert oldurl in page.evaluate('revoked')
+    page.locator('nav a').filter(has_text='first').click();apanel.get_by_label('انتخاب پادکست').select_option('link');expect(apanel.get_by_role('link',name='باز کردن منبع صوت اصلی')).to_have_attribute('href','https://example.invalid/link');expect(audio).to_have_count(0)
     assert not page.evaluate('requests');assert not errors,errors
     browser.close()
 print('M02 Chromium: real 5-second WAV decoding/playback, seek and PDF fragment, gap, wrong PDF, track/lesson stop, invalid file, link-only, cleanup passed.')

@@ -68,6 +68,10 @@ def build_allowlist(root, course):
             permitted = permitted and all(x.get('kind')=='figure' and x.get('parentSourceId')==parent_id for x in sources if isinstance(x,dict) and x.get('assetPath')==asset)
         elif source.get('kind')=='figure':
             permitted = False
+        elif source.get('kind') in ('slide','slides','note','notes','exam','exercise','solution','solutions','answer-key','answer_key','official-solution'):
+            permitted = permitted and asset.lower().endswith('.pdf')
+        elif source.get('kind') in ('audio','podcast'):
+            permitted = permitted and not asset.lower().endswith('.pdf')
         candidates[asset] = candidates.get(asset, True) and permitted
     return allowed | {prefix+asset for asset, allowed in candidates.items() if allowed}
 

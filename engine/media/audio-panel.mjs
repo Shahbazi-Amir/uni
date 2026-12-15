@@ -46,8 +46,16 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window) {
   const syncStatus=add('p','');syncStatus.dataset.syncStatus='';syncStatus.setAttribute('aria-live','polite');
   const official=add('a','باز کردن منبع صوت اصلی');official.target='_blank';official.rel='noopener noreferrer';official.hidden=true;
   const input=add('input','');input.type='file';input.accept='audio/*,.mp3,.m4a,.wav,.ogg,.flac,.webm';input.setAttribute('aria-label','انتخاب صوت محلی');input.style.display='block';
+  const controls=add('div','');controls.hidden=true;controls.dataset.audioControls='';
+  const speedLabel=add('label','سرعت پخش ',controls),speed=add('select','',speedLabel);speed.setAttribute('aria-label','سرعت پخش');
+  for(const n of [0.75,1,1.25,1.5,2]){const opt=add('option',n+'×',speed);opt.value=String(n);}speed.value='1';
+  const back=add('button','۱۰ ثانیه عقب',controls),forward=add('button','۱۰ ثانیه جلو',controls);back.type=forward.type='button';
+  const autoLabel=add('label',' پخش خودکار بعدی',controls),auto=add('input','',autoLabel);auto.type='checkbox';auto.setAttribute('aria-label','پخش خودکار بعدی');
   let audio=null,url=null,controller=null,generation=0,disposed=false,track=null,timeline=null;
-  const clear=()=>{generation++;controller?.abort();controller=null;if(audio){const old=audio;audio=null;old.pause();old.removeAttribute('src');old.load();old.remove();}if(url){env.URL.revokeObjectURL(url);url=null;}syncStatus.textContent='';};
+  const jump=delta=>{if(audio&&Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(audio.duration,audio.currentTime+delta));};
+  back.addEventListener('click',()=>jump(-10));forward.addEventListener('click',()=>jump(10));
+  speed.addEventListener('change',()=>{if(audio)audio.playbackRate=Number(speed.value);});
+  const clear=()=>{controls.hidden=true;generation++;controller?.abort();controller=null;if(audio){const old=audio;audio=null;old.pause();old.removeAttribute('src');old.load();old.remove();}if(url){env.URL.revokeObjectURL(url);url=null;}syncStatus.textContent='';};
   const sync=()=>{
     if(!audio||!timeline)return;
     const page=pageAt(timeline,audio.currentTime);
@@ -55,24 +63,27 @@ export function renderAudioPanel(root,view,course,base,pdf,env=window) {
     if(syncStatus.textContent!==message)syncStatus.textContent=message;
   };
   const setupTimeline=()=>{try{timeline=timelineFor(track,pdfIds);syncStatus.textContent=timeline?'همگام‌سازی بر اساس زمان ثبت‌شده.':'زمان‌بندی صفحه ثبت نشده است.';}catch{timeline=null;syncStatus.textContent='زمان‌بندی نامعتبر؛ صوت بدون همگام‌سازی پخش می‌شود.';}};
-  const show=(blob,name,token)=>{
+  const show=(blob,name,token,autoplay=false)=>{
     if(token!==generation||disposed)return;
     const type=audioType(name,blob.type);if(!type||!blob.size)throw Error('Invalid audio');
     url=env.URL.createObjectURL(new Blob([blob],{type}));audio=add('audio','');const active=audio;active.controls=true;active.preload='auto';active.style.width='100%';
     for(const event of ['timeupdate','seeking','loadedmetadata','play'])active.addEventListener(event,()=>{if(audio===active)sync();});
     active.addEventListener('error',()=>{if(audio===active){clear();status.textContent='فایل صوتی قابل پخش نیست.';}});
+    active.playbackRate=Number(speed.value);controls.hidden=false;
+    active.addEventListener('ended',()=>{if(audio!==active||disposed||!auto.checked||select.selectedIndex+1>=entries.length)return;select.selectedIndex++;update(true);});
     active.src=url;status.textContent='صوت آمادهٔ پخش است.';setupTimeline();
+    if(autoplay)active.play().catch(()=>{if(audio===active)status.textContent='پخش خودکار ممکن نیست؛ دکمه پخش را بزنید.';});
   };
-  const update=async()=>{
+  const update=async(autoplay=false)=>{
     clear();input.value='';track=entries.find(s=>s.id===select.value);timeline=null;official.hidden=true;official.removeAttribute('href');
     const access=audioAccess(track,base);status.textContent='فایل صوتی محلی را انتخاب کنید.';
     if(access.mode==='link'){official.href=access.url;official.hidden=false;status.textContent='منبع فقط از پیوند رسمی باز می‌شود.';}
     if(access.mode!=='asset')return;
     const token=generation;controller=new AbortController();status.textContent='در حال خواندن صوت…';
-    try{const response=await env.fetch(access.url,{redirect:'error',signal:controller.signal});if(!response.ok)throw Error('HTTP '+response.status);show(await response.blob(),access.name,token);}
+    try{const response=await env.fetch(access.url,{redirect:'error',signal:controller.signal});if(!response.ok)throw Error('HTTP '+response.status);show(await response.blob(),access.name,token,autoplay);}
     catch{if(token===generation&&!disposed){clear();status.textContent='خواندن صوت ناموفق بود؛ فایل محلی را انتخاب کنید.';}}
   };
-  select.addEventListener('change',update);
+  select.addEventListener('change',()=>update());
   input.addEventListener('change',()=>{clear();const file=input.files?.[0];if(!file){status.textContent='فایلی انتخاب نشده است.';return;}try{show(file,file.name,generation);}catch{clear();status.textContent='نوع فایل صوتی نامعتبر است.';}});
   root.addEventListener('uni-pdf-change',sync);update();
   return {dispose(){if(disposed)return;disposed=true;root.removeEventListener('uni-pdf-change',sync);clear();panel.remove();}};

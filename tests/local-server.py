@@ -15,10 +15,11 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/'engine/core').mkdir(parents=True);(root/'engine/core/preview.html').write_text('<html>fixture</html>')
     (course/'course.json').write_text(json.dumps(dict(id='fixture',schemaVersion=1,sourceRegistry='sources/registry.json')))
     def source(name, **overrides):
-        return dict(dict(assetPath='public-assets/'+name,reviewStatus='verified',publicationStatus='approved',rightsEvidence='fixture'),**overrides)
-    registry=[source('ok.pdf'),source('pending.pdf',publicationStatus='pending'),source('link.pdf',publicationStatus='link_only'),source('denied.pdf',rightsEvidence=''),source('symlink.pdf'),source('conflict.pdf'),source('conflict.pdf',publicationStatus='prohibited')]
+        return dict(dict(assetPath='public-assets/'+name,reviewStatus='verified',publicationStatus='approved',rightsEvidence='fixture',kind='slide'),**overrides)
+    registry=[source('ok.pdf'),source('pending.pdf',publicationStatus='pending'),source('link.pdf',publicationStatus='link_only'),source('denied.pdf',rightsEvidence=''),source('symlink.pdf'),source('conflict.pdf'),source('conflict.pdf',publicationStatus='prohibited'),source('wrong.wav'),source('wrong-audio.pdf',kind='podcast'),source('ok.wav',kind='podcast'),source('mixed.pdf'),source('mixed.pdf',kind='podcast')]
     (course/'sources/registry.json').write_text(json.dumps(registry))
     for name in ['ok','pending','link','denied','unregistered','conflict']:(assets/(name+'.pdf')).write_bytes(b'%PDF-fixture')
+    for name in ['wrong.wav','wrong-audio.pdf','ok.wav','mixed.pdf']:(assets/name).write_bytes(b'technical fixture')
     (assets/'symlink.pdf').symlink_to(root/'local/private.txt')
     (course/'index.html').write_text('legacy');(root/'other.json').write_text('private')
     def launch(port=0):
@@ -38,6 +39,8 @@ with tempfile.TemporaryDirectory() as tmp:
         check('/engine/core/preview.html?course=fixture',200);check('/courses/fixture/course.json',200);check('/courses/fixture/sources/registry.json',200)
         assert check('/courses/fixture/public-assets/ok.pdf',200)==b'%PDF-fixture'
         check('/courses/fixture/public-assets/ok.pdf',200,'HEAD')
+        check('/courses/fixture/public-assets/ok.wav',200)
+        for name in ['wrong.wav','wrong-audio.pdf','mixed.pdf']:check('/courses/fixture/public-assets/'+name,404)
         for path in ['/','/.git/config','/local/private.txt','/other.json','/courses/fixture/index.html','/courses/other/course.json','/engine/core/../../local/private.txt','/engine/core/%2e%2e/%2e%2e/local/private.txt','/courses/fixture/public-assets/pending.pdf','/courses/fixture/public-assets/link.pdf','/courses/fixture/public-assets/denied.pdf','/courses/fixture/public-assets/unregistered.pdf','/courses/fixture/public-assets/symlink.pdf','/courses/fixture/public-assets/conflict.pdf']:check(path,404)
         check('/__uni/session',403,headers={'Host':'evil.example'});token=json.loads(check('/__uni/session',200))['token']
         check('/__uni/exit',403,'POST',{'X-UNI-Session':token});check('/__uni/exit',403,'POST',{'Origin':'https://evil.example','X-UNI-Session':token});check('/__uni/exit',403,'POST',{'Origin':origin,'X-UNI-Session':'wrong'});check('/__uni/exit',404)
