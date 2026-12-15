@@ -1,7 +1,7 @@
 // M02: one active audio element per lesson; timeline is metadata, not content.
 export function audioEntries(course, lesson) {
-  const ids=new Set(lesson?.sourceIds??[]);
-  return course.sources.filter(s=>ids.has(s.id)&&['podcast','audio'].includes(s.kind)&&s.reviewStatus!=='rejected');
+  const sources=new Map(course.sources.map(s=>[s.id,s]));
+  return (lesson?.sourceIds??[]).map(id=>sources.get(id)).filter(s=>s&&['podcast','audio'].includes(s.kind)&&s.reviewStatus!=='rejected');
 }
 const formats={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac',webm:'audio/webm'};
 export function audioType(name,type='') {

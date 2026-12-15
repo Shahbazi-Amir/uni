@@ -13,7 +13,9 @@ def pdf_bytes(colors):
     out=io.BytesIO();writer.write(out);return out.getvalue()
 wav=io.BytesIO()
 with wave.open(wav,'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b'\x00\x00'*24000)
-files=[dict(name='slides-original.pdf',mimeType='application/pdf',buffer=pdf_bytes(['1 0 0','0 1 0'])),dict(name='notes-original.pdf',mimeType='application/pdf',buffer=pdf_bytes(['0 0 1','1 1 0'])),dict(name='part-01.wav',mimeType='audio/wav',buffer=wav.getvalue()),dict(name='part-02.wav',mimeType='audio/wav',buffer=wav.getvalue())]
+wav_long=io.BytesIO()
+with wave.open(wav_long,'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b'\x00\x00'*96000)
+files=[dict(name='slides-original.pdf',mimeType='application/pdf',buffer=pdf_bytes(['1 0 0','0 1 0'])),dict(name='notes-original.pdf',mimeType='application/pdf',buffer=pdf_bytes(['0 0 1','1 1 0'])),dict(name='part-01.wav',mimeType='audio/wav',buffer=wav.getvalue()),dict(name='part-02.wav',mimeType='audio/wav',buffer=wav_long.getvalue())]
 with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
     root=Path(temp);shutil.copytree(ROOT/'engine',root/'engine')
     browser=pw.chromium.launch(executable_path=shutil.which('chromium'),headless=True,args=['--no-sandbox','--mute-audio','--autoplay-policy=no-user-gesture-required'])
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         for index,name in enumerate(('slides-original.pdf','notes-original.pdf','part-01.wav','part-02.wav'),1):intake.get_by_label('ترتیب '+name).fill(str(index))
         for index,name in enumerate(('part-01.wav','part-02.wav'),1):
             row=intake.locator('article').filter(has_text=name);row.get_by_label('سند اسلاید '+name).select_option(label='slides-original.pdf');row.get_by_label('سند جزوه A '+name).select_option(label='notes-original.pdf');row.get_by_role('button',name='افزودن بازه').click()
-            row.get_by_label('پایان ثانیه').fill('3');row.get_by_label('صفحه اسلاید').fill(str(index));row.get_by_label('صفحه جزوه A').fill(str(3-index))
+            row.get_by_label('پایان ثانیه').fill(str(3 if index==1 else 12));row.get_by_label('صفحه اسلاید').fill(str(index));row.get_by_label('صفحه جزوه A').fill(str(3-index))
         first=intake.locator('article').filter(has_text='part-01.wav');first.get_by_label('صفحه اسلاید').fill('999');intake.get_by_role('button',name='ثبت و بازکردن دوره').click();expect(intake.locator('[data-intake-status]')).to_contain_text('ثبت نشد',timeout=20000)
         first.get_by_label('صفحه اسلاید').fill('1');intake.get_by_role('button',name='ثبت و بازکردن دوره').click();page.wait_for_url('**/*local=1*',timeout=20000)
         course_url=page.url.split('#')[0];expect(page.locator('[data-count=lessons]')).to_have_text('1')
@@ -58,12 +60,12 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         pdf.get_by_label('انتخاب سند').select_option(label='slides-original.pdf');expect(canvas).to_have_attribute('data-rendered-page','2');assert rgb(canvas)==[0,255,0]
         audio.evaluate('a=>a.pause()');assert audio.evaluate('a=>a.paused && a.hasAttribute("src")')
         audio_panel.get_by_label('سرعت پخش').select_option('1.5');audio.evaluate('a=>a.currentTime=1.25');page.wait_for_function('!document.querySelector("audio").seeking && Math.abs(document.querySelector("audio").currentTime-1.25)<0.05')
-        page.close();page=open_page(course_url);expect(page.locator('nav a[aria-current=page]')).to_contain_text('درس ۱')
-        page.wait_for_function('document.querySelector("audio")?.readyState>=2 && Math.abs(document.querySelector("audio").currentTime-1.25)<0.05')
-        assert page.locator('audio').evaluate('a=>a.paused');expect(page.get_by_label('سرعت پخش')).to_have_value('1.5');expect(page.locator('[data-pdf-panel] canvas')).to_have_attribute('data-rendered-page','2')
+        audio.evaluate('a=>a.play()');page.wait_for_function('document.querySelector("audio").currentTime>=1.5 && !document.querySelector("audio").paused');saved=audio.evaluate('a=>a.currentTime');page.close();page=open_page(course_url);expect(page.locator('nav a[aria-current=page]')).to_contain_text('درس ۱')
+        page.wait_for_function('(t)=>document.querySelector("audio")?.readyState>=2 && Math.abs(document.querySelector("audio").currentTime-t)<0.5',arg=saved)
+        resumed=page.locator('audio').evaluate('a=>a.currentTime');assert page.locator('audio').evaluate('a=>a.paused');expect(page.get_by_label('سرعت پخش')).to_have_value('1.5');expect(page.locator('[data-pdf-panel] canvas')).to_have_attribute('data-rendered-page','2')
         stop(page);url=launch();page=open_page(url);page.get_by_role('link',name='Private fixture course').click();expect(page.locator('nav a[aria-current=page]')).to_contain_text('درس ۱');expect(page.locator('[data-pdf-panel] canvas')).to_have_attribute('data-rendered-page','2')
-        page.wait_for_function('document.querySelector("audio")?.readyState>=2 && Math.abs(document.querySelector("audio").currentTime-1.25)<0.05');assert page.locator('audio').evaluate('a=>a.paused')
-        stop(page);assert not errors,errors;assert not external,external
+        page.wait_for_function('(t)=>document.querySelector("audio")?.readyState>=2 && Math.abs(document.querySelector("audio").currentTime-t)<0.05',arg=resumed);assert page.locator('audio').evaluate('a=>a.paused')
+        page.goto(url);intake=page.locator('[data-course-intake]');intake.get_by_label('عنوان دوره جدید').fill('Second private course');intake.get_by_label('فایل‌های دوره جدید').set_input_files([files[0],files[2]]);intake.get_by_role('button',name='ثبت و بازکردن دوره').click();page.wait_for_url('**/*local=1*',timeout=20000);assert page.url.split('#')[0]!=course_url;page.locator('nav a[data-lesson-entry]').click();expect(page.locator('[data-pdf-panel] canvas')).to_have_attribute('data-rendered-page','1');page.wait_for_function('document.querySelector("audio")?.readyState>=2');assert page.locator('audio').evaluate('a=>a.paused && a.currentTime===0');page.goto(url);expect(page.get_by_role('link',name='Private fixture course',exact=True)).to_be_visible();expect(page.get_by_role('link',name='Second private course',exact=True)).to_be_visible();stop(page);assert not errors,errors;assert not external,external
     finally:
         browser.close()
         if proc is not None and proc.poll() is None:proc.terminate();proc.wait(timeout=5)
