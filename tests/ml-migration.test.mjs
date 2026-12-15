@@ -3,6 +3,10 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {buildMlDraft} from '../engine/import/ml-migration.mjs';
 import {createQuestionBank} from '../engine/assessment/question-bank.mjs';
+import {inspectLegacyBackup} from '../engine/import/legacy-activity.mjs';
+import {restoreBackup,captureBackup} from '../engine/core/private-backup.mjs';
+import {createActivityStore} from '../engine/core/activity-store.mjs';
+import {createStudyStore} from '../engine/core/study-store.mjs';
 function check(ok,label){if(!ok)throw Error(label);}
 function reject(fn,label){let failed=false;try{fn();}catch{failed=true;}check(failed,label);}
 function verifyMigration(html,sha){
@@ -32,7 +36,33 @@ function verifyMigration(html,sha){
   check(d.manifest.status==='draft'&&d.manifest.syllabus.length===0&&!d.report.publicationApproved,'Draft was promoted or syllabus invented');
   reject(()=>buildMlDraft(html,'wrong'),'Changed SHA accepted');
   reject(()=>buildMlDraft(html.replace('const unconfirmedLessonQuestions = ','const missing = '),sha),'Missing filter accepted');
-  return {questions:bank.size,sources:d.sources.length,groups:d.manifest.assessments.length,legacyRecordsIdentical:true};
+  // Technical response fixtures only, using the real frozen identifiers and option ranges.
+  const old={status:{},notes:{},mcqSelected:{},multiSelected:{},descAnswers:{},descSelfGrade:{},customQuestions:{}};
+  for(const l of data.lessons){old.status[l.id]='study';old.notes[l.id]='technical fixture '+l.id;}
+  let expectedResponses=0;
+  for(const q of d.questions){
+    if(['mcq','tf'].includes(q.type)&&q.translation.options.length){old.mcqSelected[q.id]=0;expectedResponses++;}
+    else if(q.type==='multi'&&q.translation.options.length){old.multiSelected[q.id]=[0];expectedResponses++;}
+    else if(q.type==='descriptive'){old.descAnswers[q.id]='technical fixture response';expectedResponses++;}
+  }
+  const raw=JSON.stringify(old,null,2);
+  const review=inspectLegacyBackup(raw,d.manifest,bank);
+  check(review.report.officialResponses===0,'Unconfirmed legacy answers assigned');
+  const confirmed=inspectLegacyBackup(raw,d.manifest,bank,{confirmQuestionRevision:true});
+  check(confirmed.report.officialResponses===expectedResponses&&confirmed.report.lessons===13,'Real ID migration count');
+  check(confirmed.backup.entries.every(e=>!e.key.endsWith(':en')),'English responses invented');
+  const map=new Map(),storage={get length(){return map.size},key:i=>[...map.keys()][i],getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+  restoreBackup(storage,confirmed.backup,d.manifest.id);
+  const activity=createActivityStore(storage,d.manifest,bank),study=createStudyStore(storage,d.manifest);
+  for(const l of d.manifest.lessons)check(study.get(l.id).note===old.notes[l.legacyId]&&study.get(l.id).status==='in-progress','Legacy note/status lost');
+  for(const [id,index] of Object.entries(old.mcqSelected))check(JSON.stringify(activity.getAnswer(id,'fa').selection)===JSON.stringify([index]),'Single selection lost');
+  for(const [id,indices] of Object.entries(old.multiSelected))check(JSON.stringify(activity.getAnswer(id,'fa').selection)===JSON.stringify(indices),'Multi selection lost');
+  for(const [id,value] of Object.entries(old.descAnswers))check(activity.getAnswer(id,'fa').text===value,'Descriptive response lost');
+  check(JSON.parse(storage.getItem('uni:legacy:v1:machine-learning')).raw===raw,'Legacy archive altered');
+  check(JSON.stringify(captureBackup(storage,d.manifest.id))===JSON.stringify(confirmed.backup),'Restored backup differs');
+  check(restoreBackup(storage,confirmed.backup,d.manifest.id).added===0,'Duplicate restore created records');
+  check(bank.all().every(q=>q.publicationStatus==='pending'&&q.officialSolution.status==='not_verified'),'Private migration promoted official record');
+  return {questions:bank.size,sources:d.sources.length,groups:d.manifest.assessments.length,legacyRecordsIdentical:true,legacyResponseMappings:expectedResponses,legacyLessonMappings:13};
 }
 const args=process.argv.slice(2);
 reject(()=>buildMlDraft('','wrong'),'Wrong SHA accepted');
